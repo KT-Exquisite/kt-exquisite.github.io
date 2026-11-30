@@ -1,68 +1,68 @@
 <!doctype html>
 <html lang="ko">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Exquisuite · 헝가리어 번역기</title>
-<meta name="description" content="헝가리어 번역기 Android 앱을 다운로드하거나 iPhone 홈 화면에 추가하세요.">
-<style>
-:root{color-scheme:light;--ink:#351943;--muted:#624d71;--accent:#702dab;--edge:#e2c9ef}
-*{box-sizing:border-box}
-body{margin:0;color:var(--ink);font:16px/1.65 system-ui,sans-serif;background:radial-gradient(circle at 82% 6%,#edd5fc,transparent 37rem),#faf6fd}
-.shell{max-width:69rem;margin:auto;padding:0 clamp(1.2rem,5vw,4rem)}
-header{display:flex;justify-content:space-between;gap:1rem;align-items:center;padding:1.4rem 0;border-bottom:1px solid var(--edge)}
-header strong{font-size:1.15rem;letter-spacing:-.04em}
-a{color:#61238f;text-underline-offset:4px}
-main{padding:clamp(3.2rem,10vw,8rem) 0 4rem}
-section{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.8fr);gap:clamp(1.6rem,5vw,5rem);align-items:center}
-h1{font-size:clamp(2.7rem,8vw,5.5rem);line-height:1.04;letter-spacing:-.085em;margin:0 0 1.1rem;word-break:keep-all}
-p{margin:0 0 1.3rem;color:var(--muted)}
-.card{border:1px solid var(--edge);background:#fffbff;border-radius:1.6rem;padding:clamp(1.25rem,4vw,2.3rem);box-shadow:0 1.2rem 3rem #65268a13}
-h2{margin:0 0 .35rem;line-height:1.2;font-size:1.5rem}
-.card p{font-size:.9rem}
-.actions{display:flex;gap:.7rem;flex-wrap:wrap}
-.button{display:inline-flex;align-items:center;justify-content:center;min-height:2.8rem;padding:.55rem 1rem;font-weight:700;border-radius:.8rem;text-decoration:none;border:1px solid var(--edge)}
-.primary{background:var(--accent);color:white;border-color:var(--accent)}
-.platform-tabs{display:flex;gap:.35rem;padding:.3rem;background:#f1e6fa;border-radius:.9rem;margin-bottom:1.15rem}
-.platform-tabs button{flex:1;min-height:2.5rem;border:0;border-radius:.65rem;background:transparent;color:var(--muted);font:inherit;font-weight:700;cursor:pointer}
-.platform-tabs button[aria-selected="true"]{color:var(--ink);background:#fffbff;box-shadow:0 1px 4px #65268a25}
-.platform-panel[hidden]{display:none}
-.install-steps{margin:.9rem 0 0;color:var(--muted);font-size:.9rem}
-a:focus-visible,button:focus-visible{outline:3px solid #8d4ec6;outline-offset:4px}
-footer{border-top:1px solid var(--edge);padding:1rem 0;color:var(--muted);font-size:.875rem}
-@media(max-width:650px){section{grid-template-columns:1fr}}
-</style>
+<title>KT Exquisite · 앱 모음</title>
+<meta name="description" content="KT Exquisite가 만든 앱을 둘러보고 다운로드하세요.">
+<link rel="stylesheet" href="assets/home.css">
+</head>
+<body>
 <div class="shell">
-<header><strong>Exquisuite</strong><a href="https://github.com/Exquisuite">GitHub 프로필</a></header>
+<header class="site-header">
+  <a class="brand" href="./"><span class="moon" aria-hidden="true"></span>KT Exquisite</a>
+  <nav aria-label="주 메뉴"><a class="selected" href="#apps">앱 모음</a><a href="https://github.com/Exquisuite">GitHub 프로필 <span aria-hidden="true">↗</span></a></nav>
+</header>
 <main>
-<section aria-labelledby="app">
-<div><h1 id="app">헝가리어 번역기</h1>
-<p>헝가리어 문장을 한국어로 옮기고, 단어의 뜻과 어형 변화를 살펴볼 수 있는 학습 도구입니다.</p></div>
-<div class="card">
-<div class="platform-tabs" role="tablist" aria-label="사용할 기기">
-<button id="android-tab" type="button" role="tab" aria-controls="android-panel" aria-selected="true">Android</button>
-<button id="iphone-tab" type="button" role="tab" aria-controls="iphone-panel" aria-selected="false" tabindex="-1">iPhone</button>
-</div>
-<div class="platform-panel" id="android-panel" role="tabpanel" aria-labelledby="android-tab">
-<h2>헝가리어 번역기</h2>
-<p>Android 1.0.13 · Android 10 이상 · 125 MB</p>
-<div class="actions">
-<a class="button primary" href="https://media.githubusercontent.com/media/Exquisuite/-/7b3f7a73ecde2673142c744b76236022b0d4d16e/eohyeong-android/Eohyeong-1.0.13.apk">APK 다운로드</a>
-<a class="button" href="https://magyar-korean-reading-lab.anhojun1020.chatgpt.site">웹에서 열기</a>
-</div>
-</div>
-<div class="platform-panel" id="iphone-panel" role="tabpanel" aria-labelledby="iphone-tab" hidden>
-<h2>iPhone용 헝가리어 번역기</h2>
-<p>Safari에서 열고 홈 화면에 추가할 수 있는 웹 앱입니다.</p>
-<div class="actions"><a class="button primary" href="./iphone/">iPhone용 앱 열기</a></div>
-<ol class="install-steps">
-<li>Safari에서 앱을 엽니다.</li>
-<li>공유 메뉴에서 <strong>홈 화면에 추가</strong>를 선택합니다.</li>
-</ol>
-</div>
-</div>
-</section>
+  <div class="hero">
+    <span class="eyebrow">KT EXQUISITE APPS</span>
+    <h1>만들고, 나누는 <wbr>작은 앱들.<span class="hero-moon moon" aria-hidden="true"></span></h1>
+    <p>KT Exquisite가 만든 앱을 만나보세요.</p>
+  </div>
+  <section id="apps" aria-labelledby="apps-title">
+    <h2 class="collection-heading" id="apps-title">앱 모음</h2>
+    <div class="app-list">
+      <a class="app-tile active" href="#app"><span class="tile-icon" aria-hidden="true">文A</span>헝가리어 번역기</a>
+      <div class="app-tile upcoming"><span class="tile-icon" aria-hidden="true">❖</span>새 앱 준비 중</div>
+      <div class="app-tile upcoming"><span class="tile-icon" aria-hidden="true">❖</span>새 앱 준비 중</div>
+    </div>
+    <article class="app-card" id="app">
+      <div class="app-intro">
+        <div class="app-icon" aria-hidden="true"><span>HU</span><span>KO</span><b>↷</b><b>↶</b></div>
+        <div>
+          <h3>헝가리어 번역기</h3>
+          <p class="author">제작자 · KT Exquisite</p>
+          <p>헝가리어 문장을 한국어로 옮기고, 단어의 뜻과 어형 변화를 살펴보는 학습 도구입니다.</p>
+          <ul class="features"><li>문장 번역</li><li>어휘 분석</li><li>학습 도구</li></ul>
+        </div>
+      </div>
+      <div class="device-card">
+        <div class="platform-tabs" role="tablist" aria-label="사용할 기기">
+          <button id="android-tab" type="button" role="tab" aria-controls="android-panel" aria-selected="true">Android</button>
+          <button id="iphone-tab" type="button" role="tab" aria-controls="iphone-panel" aria-selected="false" tabindex="-1">iPhone</button>
+        </div>
+        <div class="platform-panel" id="android-panel" role="tabpanel" aria-labelledby="android-tab">
+          <h4>Android로 시작하기</h4>
+          <p>v1.0.14 · Android 10 이상 · 125 MB</p>
+          <div class="actions">
+            <a class="button primary" href="https://media.githubusercontent.com/media/Exquisuite/-/58c52632b8cd7817a7972d85581a22d26029f060/eohyeong-android/Eohyeong-1.0.14.apk"><span aria-hidden="true">↓</span>APK 다운로드</a>
+            <a class="button" href="https://magyar-korean-reading-lab.anhojun1020.chatgpt.site/"><span aria-hidden="true">↗</span>웹에서 열기</a>
+          </div>
+          <button type="button" class="platform-switch" data-platform="iphone-tab">ⓘ iPhone은 웹앱으로 이용할 수 있어요.</button>
+        </div>
+        <div class="platform-panel" id="iphone-panel" role="tabpanel" aria-labelledby="iphone-tab" hidden>
+          <h4>iPhone으로 시작하기</h4>
+          <p>Safari에서 열고 홈 화면에 추가해 사용하세요.</p>
+          <div class="actions"><a class="button primary" href="./iphone/"><span aria-hidden="true">↗</span>iPhone용 앱 열기</a></div>
+          <ol class="install-steps"><li>Safari에서 앱을 열어요.</li><li>공유 메뉴에서 홈 화면에 추가를 선택해요.</li></ol>
+        </div>
+      </div>
+      <p class="device-note">사용할 기기에 맞는 실행 방법을 선택하세요.</p>
+    </article>
+    <p class="next-app"><span aria-hidden="true">＋</span> 새로운 앱이 추가될 예정이에요.</p>
+  </section>
 </main>
-<footer>Exquisuite</footer>
+<footer><span>제작자 · KT Exquisite</span><a href="https://github.com/Exquisuite">GitHub 프로필 <span aria-hidden="true">↗</span></a></footer>
 </div>
 <script>
 const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
@@ -84,6 +84,13 @@ for (const tab of tabs) {
     active.focus();
   });
 }
-if (/iPhone|iPad|iPod/.test(navigator.userAgent)) selectTab(tabs[1]);
+document.querySelector('.platform-switch').addEventListener('click', event => {
+  const active = document.getElementById(event.currentTarget.dataset.platform);
+  selectTab(active);
+  active.focus();
+});
+if (/iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) selectTab(tabs[1]);
 </script>
+</body>
 </html>
