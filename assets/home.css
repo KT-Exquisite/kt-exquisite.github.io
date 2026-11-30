@@ -86,5 +86,5 @@ footer { margin-top:clamp(2.5rem,7vw,6rem); border-top:1px solid var(--edge); co
 .app-intro .author,.contact { font-family:"Pretendard Contact","Malgun Gothic",system-ui,sans-serif; font-weight:400; }
 .contact { display:grid; gap:.32rem; }
 .discord { display:flex; align-items:center; gap:.46rem; }
-.discord-icon { display:inline-block; width:1.12rem; height:.72rem; border-radius:.28rem .28rem .35rem .35rem; background:radial-gradient(circle at 36% 50%,#faf6fd 11%,transparent 12%),radial-gradient(circle at 64% 50%,#faf6fd 11%,transparent 12%),#8a719b; }
+.discord-icon { display:block; width:18px; height:18px; flex:none; }
 .sr-only { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; white-space:nowrap; }
