@@ -25,8 +25,12 @@ const button = (label,action,classes='',extra='') => '<button type="button" data
 const panel = (title,body,classes='') => '<section class="panel block '+classes+'"><h2>'+title+'</h2>'+body+'</section>';
 const row = value => '<div class="row">'+escape(value)+'</div>';
 const hu = value => '<span lang="hu">'+escape(value)+'</span>';
-const ref = item => item[0]+' 주교재 '+item[1]+'쪽';
-const keyFor = item => item[8] ?? item.slice(0,3).join('/');
+const isWorkbook = item => item.source==='workbook';
+const bookSource = item => isWorkbook(item)?'문법교재':'주교재';
+const pageKey = (item,page=item[1]) => item[0]+'/'+bookSource(item)+'/'+page;
+const itemPages = item => Array.from({length:(item.last??item[1])-item[1]+1},(_,i)=>item[1]+i);
+const ref = item => item[0]+' '+bookSource(item)+' '+item[1]+(item.last&&item.last!==item[1]?'~'+item.last:'')+'쪽';
+const keyFor = item => item[8] ?? (isWorkbook(item)?'workbook/':'')+item.slice(0,3).join('/');
 const tabs = (items,active,action) => '<div class="tabs">'+items.map((label,i)=>button(label,action,'','data-value="'+i+'" aria-pressed="'+(i===active)+'"')).join('')+'</div>';
 const btn = (label,action,extra='') => button(label,action,'primary',extra);
 const data = {vocab:vocabulary,grammar,reading:passages,writing};
@@ -87,7 +91,8 @@ function poolFor(mode,config) {
 function selectedItems(route) {
   const s=settings[route];
   return data[route].filter(item=>(s.level==='all'||s.level===item[0])
-    && (s.page==='all'||s.page===item[0]+'/'+item[1])
+    && (s.page==='all'||itemPages(item).some(page=>s.page===pageKey(item,page)))
+    && (!s.source||s.source==='all'||s.source===bookSource(item))
     && (!s.query||item.flat().join(' ').normalize('NFC').toLowerCase().includes(s.query.trim().normalize('NFC').toLowerCase()))
     && (s.status==='all'||s.status==='saved'&&progress[route][keyFor(item)]||s.status==='todo'&&!progress[route][keyFor(item)])
     && (!s.type||s.type==='all'||s.type===item[2]));
@@ -100,11 +105,13 @@ function current(route) {
 }
 function toolbar(route, withSearch = true) {
   const s=settings[route];
-  const pages=[...new Map(data[route].filter(x=>s.level==='all'||x[0]===s.level).map(x=>[x[0]+'/'+x[1],[x[0]+'/'+x[1],(s.level==='all'?x[0]+' ':'')+x[1]+'쪽']])).values()];
+  const items=data[route].filter(item=>(s.level==='all'||s.level===item[0])&&(!s.source||s.source==='all'||s.source===bookSource(item)));
+  const pages=[...new Map(items.flatMap(item=>itemPages(item).map(page=>[pageKey(item,page),[pageKey(item,page),(s.level==='all'?item[0]+' ':'')+(route==='grammar'&&(!s.source||s.source==='all')?bookSource(item)+' ':'')+page+'쪽']]))).values()];
   const label=route==='grammar'?'저장한 문법':'학습 상태';
   return '<form class="panel toolbar" id="filter">'+
     (withSearch?'<input id="query" type="search" aria-label="내용 검색" placeholder="'+routes[route][0]+' · 내용 검색" value="'+escape(s.query)+'">':'')+
     '<label>교재 <select data-filter="level">'+asOptions(levelOptions,s.level)+'</select></label>'+
+    (route==='grammar'?'<label>자료 <select data-filter="source">'+asOptions([['all','전체 자료'],['주교재','주교재'],['문법교재','문법교재']],s.source||'all')+'</select></label>':'')+
     '<label>인쇄 쪽수 <select data-filter="page">'+asOptions([['all','전체 쪽수'],...pages],s.page)+'</select></label>'+
     (route==='vocab'||route==='grammar'?'<label>'+label+' <select data-filter="status">'+asOptions(route==='grammar'?[['all','전체'],['saved','저장함']]:[['all','전체'],['saved','암기함'],['todo','미암기']],s.status)+'</select></label>':'')+
     (route==='writing'?'<label>연습 유형 <select data-filter="type">'+asOptions([['all','전체'],...[...new Set(writing.map(x=>x[2]))].map(v=>[v,v])],s.type||'all')+'</select></label>':'')+
@@ -329,7 +336,7 @@ root.addEventListener('change',e=>{
     if(screen==='writing') preserveDraft();
     const s=settings[screen];
     s[filter]=t.value; s.selected=null; s.query=document.querySelector('#query')?.value??s.query;
-    if(filter==='level') s.page='all';
+    if(filter==='level'||filter==='source') s.page='all';
     translation=false; showAnswer=false; cardBack=false; render(); return;
   }
   if(t.id==='source-page') {sourcePage=Number(t.value);render();return;}
