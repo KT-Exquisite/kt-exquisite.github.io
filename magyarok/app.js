@@ -1,0 +1,423 @@
+const routes = {
+  home: ["학습 홈","home"], vocab: ["어휘 노트","book"], grammar: ["문법 노트","layers"],
+  reading: ["독해·번역","book"], writing: ["쓰기 연습","pen"], exam: ["단어시험","check"], mock: ["모의고사","check"], sources: ["자료 찾기","file"]
+};
+const shapes = {
+  home:'<path d="m2 11 10-8 10 8M5 10v11h5v-6h4v6h5V10"/>',
+  book:'<path d="M12 5C9 3 5 2 2 4v15c3-2 7-1 10 1 3-2 7-3 10-1V4c-3-2-7-1-10 1v15"/>',
+  layers:'<path d="m2 7 10-5 10 5-10 5L2 7Zm0 5 10 5 10-5M2 17l10 5 10-5"/>',
+  pen:'<path d="m3 21 1-6L16 3a2 2 0 0 1 3 0l2 2a2 2 0 0 1 0 3L9 20l-6 1ZM14 5l5 5"/>',
+  check:'<path d="M9 5H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4M9 3h6v4H9zM7 14l3 3 7-7"/>',
+  file:'<path d="M5 2h9l5 5v15H5zM14 2v6h5M8 12h8M8 16h8"/>',
+  sound:'<path d="M3 9h4l5-5v16l-5-5H3zM16 8c3 2 3 6 0 8M19 5c5 4 5 10 0 14"/>',
+  list:'<path d="M8 5h13M8 12h13M8 19h13M3 5h1M3 12h1M3 19h1"/>',
+  settings:'<circle cx="12" cy="12" r="4"/><path d="m4 10-2 2 2 2 1 4 3 1 2 3h4l2-3 3-1 1-4 2-2-2-2-1-4-3-1-2-3h-4L8 5 5 6z"/>',
+  search:'<circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/>'
+};
+const icon = name => '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">'+shapes[name]+'</svg>';
+const root = document.querySelector('#screen');
+const nav = document.querySelector('#navigation');
+const menu = document.querySelector('#menu');
+const announce = msg => { document.querySelector('#announcement').textContent = msg; };
+const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const asOptions = (opts,value) => opts.map(([key,label])=>'<option value="'+escape(key)+'" '+(String(key)===String(value)?'selected':'')+'>'+escape(label)+'</option>').join('');
+const button = (label,action,classes='',extra='') => '<button type="button" data-action="'+action+'" class="'+classes+'" '+extra+'>'+label+'</button>';
+const panel = (title,body,classes='') => '<section class="panel block '+classes+'"><h2>'+title+'</h2>'+body+'</section>';
+const row = value => '<div class="row">'+escape(value)+'</div>';
+const hu = value => '<span lang="hu">'+escape(value)+'</span>';
+const ref = item => item[0]+' 주교재 '+item[1]+'쪽';
+const keyFor = item => item[8] ?? item.slice(0,3).join('/');
+const tabs = (items,active,action) => '<div class="tabs">'+items.map((label,i)=>button(label,action,'','data-value="'+i+'" aria-pressed="'+(i===active)+'"')).join('')+'</div>';
+const btn = (label,action,extra='') => button(label,action,'primary',extra);
+const data = {vocab:vocabulary,grammar,reading:passages,writing};
+const persisted = (()=>{try{return JSON.parse(localStorage.getItem('magyarok-progress-v1')) ?? {};}catch{return {};}})();
+const progress = {vocab:{},grammar:{},drafts:{},history:[],...persisted};
+function save() {
+  try { localStorage.setItem('magyarok-progress-v1',JSON.stringify(progress)); return true; }
+  catch { announce('이 브라우저에서 진행 기록을 저장할 수 없습니다.'); return false; }
+}
+const settings = Object.fromEntries(Object.keys(data).map(k=>[k,{level:'all',page:'all',query:'',status:'all',selected:null,tab:0}]));
+let screen, translation=false, bigText=false, showAnswer=false, review=false, cardBack=false, sourceQuery='', openedSource=null, sourcePage=1;
+const translationDrafts = {};
+const examStates = {
+  exam:{config:{level:'all',count:20,minutes:0,random:true},attempt:null,result:null},
+  mock:{config:{level:'all',count:30,minutes:0},attempt:null,result:null,tab:0},
+};
+const rangeText = "A1 154쪽~ · A2 ~30쪽";
+const levelOptions = [["all","A1·A2 전체"],["A1","A1+"],["A2","A2+"]];
+const practiceTag = '교재 내용을 바탕으로 만든 연습 자료';
+const shuffled = array => {
+  const copy = [...array];
+  for (let i=copy.length-1;i>0;i--) {const j=Math.floor(Math.random()*(i+1)); [copy[i],copy[j]]=[copy[j],copy[i]];}
+  return copy;
+};
+const makeQuestion = (item,type,prompt,answer,options=[],example='') => ({level:item[0],page:item[1],type,prompt,answer,options,example});
+const bank = [
+  ...vocabulary.map(item=>{
+    const alternatives = vocabulary.filter(entry=>entry[0]===item[0] && entry[3]!==item[3]);
+    const first = alternatives.findIndex(x=>x[1]>=item[1]);
+    const distractors = Array.from({length:3},(_,i)=>alternatives[(Math.max(0,first)+i*5)%alternatives.length][3]);
+    return makeQuestion(item,'어휘',hu(item[2])+'의 뜻은?',item[3], [item[3],...distractors],item[5]);
+  })
+];
+const mockSections = [
+  ['헝→한 문장번역', passages.flatMap(item=>item[3].map((sentence,i)=>
+    makeQuestion(item,'헝→한 문장번역',hu(sentence),null,[],item[4][i])))],
+  ['한→헝 문장번역', writing.filter(item=>item[7]==='hu').map(item=>
+    makeQuestion(item,'한→헝 문장번역',escape(item[3]),null,[],item[5]))],
+  ['문법문제', grammarItems.map(item=>makeQuestion(item,'문법문제',escape(item[2]),item[3],item.slice(3)))],
+  ['틀린 곳 찾기', errorItems.map(item=>{
+    const segments=item[2].split('|');
+    const prompt='문법적으로 틀린 부분을 고르세요.<br><span class="error-sentence">'+segments.map((part,i)=>
+      '<span><b>'+(i+1)+'</b> '+escape(part)+'</span>').join(' ')+'</span>';
+    return makeQuestion(item,'틀린 곳 찾기',prompt,item[3],segments,item[4]);
+  })],
+  ['빈칸 채우기', drills.map(item=>makeQuestion(item,'빈칸 채우기',hu(item[2]),item[3],item.slice(3)))],
+];
+function poolFor(mode,config) {
+  if(mode==='exam') {
+    const words=bank.filter(q=>config.level==='all'||q.level===config.level);
+    return config.random?shuffled(words):words;
+  }
+  return mockSections.flatMap(([,questions])=>{
+    if(config.level!=='all') return questions.filter(q=>q.level===config.level).slice(0,10);
+    return ['A1','A2'].flatMap(level=>questions.filter(q=>q.level===level).slice(0,5));
+  });
+}
+function selectedItems(route) {
+  const s=settings[route];
+  return data[route].filter(item=>(s.level==='all'||s.level===item[0])
+    && (s.page==='all'||s.page===item[0]+'/'+item[1])
+    && (!s.query||item.flat().join(' ').normalize('NFC').toLowerCase().includes(s.query.trim().normalize('NFC').toLowerCase()))
+    && (s.status==='all'||s.status==='saved'&&progress[route][keyFor(item)]||s.status==='todo'&&!progress[route][keyFor(item)])
+    && (!s.type||s.type==='all'||s.type===item[2]));
+}
+function current(route) {
+  const items=selectedItems(route), s=settings[route];
+  const item=items.find(entry=>keyFor(entry)===s.selected) ?? items[0];
+  s.selected=item ? keyFor(item) : null;
+  return {items,item,s};
+}
+function toolbar(route, withSearch = true) {
+  const s=settings[route];
+  const pages=[...new Map(data[route].filter(x=>s.level==='all'||x[0]===s.level).map(x=>[x[0]+'/'+x[1],[x[0]+'/'+x[1],(s.level==='all'?x[0]+' ':'')+x[1]+'쪽']])).values()];
+  const label=route==='grammar'?'저장한 문법':'학습 상태';
+  return '<form class="panel toolbar" id="filter">'+
+    (withSearch?'<input id="query" type="search" aria-label="내용 검색" placeholder="'+routes[route][0]+' · 내용 검색" value="'+escape(s.query)+'">':'')+
+    '<label>교재 <select data-filter="level">'+asOptions(levelOptions,s.level)+'</select></label>'+
+    '<label>인쇄 쪽수 <select data-filter="page">'+asOptions([['all','전체 쪽수'],...pages],s.page)+'</select></label>'+
+    (route==='vocab'||route==='grammar'?'<label>'+label+' <select data-filter="status">'+asOptions(route==='grammar'?[['all','전체'],['saved','저장함']]:[['all','전체'],['saved','암기함'],['todo','미암기']],s.status)+'</select></label>':'')+
+    (route==='writing'?'<label>연습 유형 <select data-filter="type">'+asOptions([['all','전체'],...[...new Set(writing.map(x=>x[2]))].map(v=>[v,v])],s.type||'all')+'</select></label>':'')+
+    (route==='reading'?tabs(['본문 읽기','번역 연습'],s.tab,'reading-tab')+button(bigText?'기본 글자 크기':'큰 글자로 보기','big'):'')+
+    (withSearch?'<button class="primary" type="submit">'+icon('search')+' 찾기</button>':'')+'</form>';
+}
+function listPanel(route,items,item) {
+  const title=route==='grammar'?'문법 목록':'단어 목록';
+  return '<details class="panel block" open><summary>'+icon('list')+' '+title+' ('+items.length+')</summary><div class="list">'+items.map((entry,i)=>
+    button('<span class="num">'+(i+1)+'</span><span>'+escape(entry[2])+'<small>'+ref(entry)+'</small></span>','pick',entry===item?'active':'','data-value="'+escape(keyFor(entry))+'" aria-pressed="'+(entry===item)+'"')).join('')+(items.length?'':row('검색 조건에 맞는 자료가 없습니다.'))+'</div></details>';
+}
+function pager(items,item,word) {
+  const index=items.indexOf(item);
+  return '<div class="actions">'+btn('이전 '+word,'prev',index<=0?'disabled':'')+btn('다음 '+word,'next',index>=items.length-1?'disabled':'')+'</div>';
+}
+function note(route) {
+  const {items,item,s}=current(route);
+  let inner=row('목록에서 학습할 자료를 선택하세요.');
+  if(item && route==='vocab') {
+    inner='<div class="inset"><div class="word">'+button(icon('sound'),'speak','outline','aria-label="단어 듣기"')+'<h3>'+hu(item[2])+'</h3></div><dl class="fields">'+
+      ['뜻','활용','예문'].map((label,i)=>'<dt class="tag">'+label+'</dt><dd class="inset">'+(i?hu(item[i+3]):escape(item[3]))+'</dd>').join('')+
+      '</dl><p class="metadata">'+ref(item)+'</p></div><div class="actions">'+btn(progress.vocab[keyFor(item)]?'✓ 암기함':'✓ 암기 표시','toggle-save')+btn('다음 단어','next',items.indexOf(item)===items.length-1?'disabled':'')+'</div>'+
+      '<details class="panel block extra" '+(review?'open':'')+' id="flash"><summary>'+icon('book')+' 단어 카드로 복습하기</summary><div class="inset"><p>'+ (cardBack?escape(item[3]):hu(item[2]))+'</p>'+button(cardBack?'단어 다시 보기':'뜻 뒤집기','flip')+'</div>'+pager(items,item,'카드')+'</details>';
+  }
+  if(item && route==='grammar') {
+    const sections=['<h3>핵심 규칙</h3>'+row(item[3]),'<h3>형태 정리</h3><div class="columns">'+item[4].split('|').map(row).join('')+'</div>','<h3>예문</h3>'+row(item[5])];
+    inner=tabs(['설명','형태','예문'],s.tab,'grammar-tab')+'<div class="inset">'+(s.tab===0?sections.join(''):sections[s.tab])+
+      '<p class="metadata">'+escape(item[6])+'</p>'+button(progress.grammar[keyFor(item)]?'✓ 저장함':'문법 저장','toggle-save')+'</div>'+pager(items,item,'문법');
+  }
+  return toolbar(route)+'<div class="columns notes">'+listPanel(route,items,item)+panel(icon('book')+' '+(route==='vocab'?'단어 자세히 보기':escape(item?.[2]??'문법 자세히 보기')),inner)+'</div>';
+}
+function readingScreen() {
+  const {items,item,s}=current('reading');
+  if(!item) return toolbar('reading')+panel('검색 결과',row('검색 조건에 맞는 본문이 없습니다.'));
+  const lines = (arr,lang)=>'<ol class="reading-lines">'+arr.map((t,i)=>'<li class="row"><span class="num">'+(i+1)+'</span><span lang="'+lang+'">'+escape(t)+'</span></li>').join('')+'</ol>';
+  const guide=['단어','어형','문장 구조'].map((x,i)=>'<div><h3>'+x+'</h3>'+row(item[5][i])+'</div>').join('');
+  return toolbar('reading')+'<div class="stack">'+
+    panel(escape(item[2]),'<div class="metadata">'+ref(item)+' · '+practiceTag+'</div><p>'+items.map(entry=>button(escape(entry[2]),'pick',entry===item?'active':'','data-value="'+escape(keyFor(entry))+'"')).join(' ')+'</p>')+
+    '<div class="columns">'+panel('헝가리어 연습 지문','<div class="'+(bigText?'bigtext':'')+'">'+lines(item[3],'hu')+'</div>')+
+    panel('한국어 해석',(s.tab===1?'<textarea id="translation" aria-label="내 번역" placeholder="먼저 직접 번역해 보세요.">'+escape(translationDrafts[keyFor(item)])+'</textarea>':'')+
+    button(translation?'해석 숨기기':'해석 보기','translation','primary','aria-expanded="'+translation+'"')+
+    (translation?'<div class="'+(bigText?'bigtext':'')+'">'+lines(item[4],'ko')+'</div>':row('헝가리어 지문을 먼저 읽어 보세요.')))+'</div>'+
+    '<details class="panel block" open><summary>'+icon('list')+' 문장 살펴보기</summary><div class="home-grid">'+guide+'</div></details></div>'+pager(items,item,'본문');
+}
+function writingScreen() {
+  const {items,item}=current('writing');
+  if(!item) return toolbar('writing',false)+panel('쓰기 연습',row('해당하는 연습이 없습니다.'));
+  const draft=progress.drafts[keyFor(item)]??{text:'',checks:[],done:false};
+  return toolbar('writing',false)+'<div class="columns writing">'+panel(icon('pen')+' 직접 번역하기',
+    '<div class="row"><span class="tag">문제</span><strong>'+escape(item[3])+'</strong></div><p class="metadata">'+ref(item)+' · '+escape(item[2])+'</p>'+
+    '<textarea id="draft" lang="'+item[7]+'" placeholder="'+(item[7]==='hu'?'헝가리어로 번역하세요.':'한국어로 번역하세요.')+'" aria-label="내 답안" rows="10">'+escape(draft.text)+'</textarea>'+
+    '<p class="metadata count" id="count">'+[...draft.text].length+'자</p><div class="actions">'+button('임시 저장','draft-save')+btn('✓ 작성 완료','draft-done')+'</div><p class="metadata" id="draft-status">'+(draft.done?'작성 완료':draft.text?'이 브라우저에 임시 저장됨':'')+'</p>')+
+    '<div class="stack">'+panel(icon('book')+' 표현 도움말',item[4].split('|').map(row).join(''))+
+    '<details class="panel block" '+(showAnswer?'open':'')+' id="example"><summary>예시 답안</summary><p>'+escape(item[5])+'</p></details>'+
+    panel(icon('check')+' 스스로 점검하기',item[6].split('|').map((x,i)=>'<label class="row"><input type="checkbox" data-check="'+i+'" '+(draft.checks.includes(i)?'checked':'')+'>'+escape(x)+'</label>').join(''))+'</div></div>'+pager(items,item,'문제');
+}
+function sourceScreen() {
+  const matches=library.filter(item=>item.slice(1,3).join(' ').toLowerCase().includes(sourceQuery.toLowerCase()));
+  const cards=matches.map(item=>'<div class="row"><div><strong>'+escape(item[1])+'</strong><div class="metadata">'+escape(item[2])+'</div></div></div>').join('');
+  return '<form class="panel toolbar" id="source-filter"><input id="source-query" type="search" aria-label="자료 검색" placeholder="교재 또는 답지 검색" value="'+escape(sourceQuery)+'"><button class="primary">찾기</button></form>'+
+    panel(icon('file')+' 교재와 답지', '<p>기기에 저장한 PDF를 선택해 열 수 있습니다.</p><button type="button" class="primary" id="open-local-pdf">내 PDF 열기</button><input class="sr" id="local-pdf" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-label="PDF 선택"><p id="local-pdf-status" class="metadata" role="status"></p>'+ (cards || row('검색 결과가 없습니다.')));
+}
+function homeScreen() {
+  const links=Object.entries(routes).filter(([k])=>k!=='home').map(([k,[title,glyph]])=>'<a class="button" href="#'+k+'">'+icon(glyph)+' '+title+'</a>').join('');
+  const words=Object.values(progress.vocab).filter(Boolean).length;
+  const rules=Object.values(progress.grammar).filter(Boolean).length;
+  const done=writing.filter(item=>progress.drafts[keyFor(item)]?.done).length;
+  return '<div class="stack">'+panel('헝가리어 시험 대비','<p class="home-intro">A1+ 후반과 A2+ 1장의 헝가리어를 어휘, 문법, 독해와 쓰기로 복습하세요.</p><div class="home-grid">'+links+'</div>')+
+    '<div class="columns">'+panel('시험 범위',row('A1 주교재 · 인쇄 154쪽부터 끝까지')+row('A1 문법교재 · 인쇄 94쪽부터 끝까지')+row('A2 주교재 · 인쇄 30쪽까지')+row('A2 문법교재 · 인쇄 22쪽까지'))+
+    panel('내 학습 기록',row('암기 단어 '+words+' / '+vocabulary.length)+row('저장한 문법 '+rules+' / '+grammar.length)+row('완료한 쓰기 '+done+' / '+writing.length)+row('응시한 모의고사 '+progress.history.filter(h=>h.mode==='mock').length+'회')+row('응시한 단어시험 '+progress.history.filter(h=>h.mode==='exam').length+'회'))+'</div></div>';
+}
+function examHistory(mode) {
+  const entries=progress.history.filter(h=>h.mode===mode || (mode==='mock'&&!h.mode));
+  return entries.map(h=>row((h.mode?'':'이전 모의시험 · ')+h.date+' · '+h.level+' · '+h.total+'문항 · 객관식 '+h.correct+'/'+h.scored+(h.manual?' · 서술형 '+h.manual+'문항':''))).join('')
+    || '<p class="exam-empty">아직 응시한 시험이 없어요.</p>';
+}
+function examSettings() {
+  const mode=screen;
+  const mock=mode==='mock';
+  const {config,tab}=examStates[mode];
+  const eligible=poolFor(mode,{...config,random:false});
+  const preview=eligible.find(q=>q.options.length);
+  const counts=mock?[30,40,50]:[10,20,30];
+  const count=Math.min(config.count,eligible.length);
+  const scopeOptions=[['all','A1 154쪽~끝 · A2 ~30쪽'],...levelOptions.slice(1)];
+  const setup='<div class="'+(mock?'mock-form':'inset')+'">'+
+    '<div class="setting-row"><label class="tag" for="exam-level">출제 범위</label><select id="exam-level" data-exam="level">'+asOptions(scopeOptions,config.level)+'</select></div>'+
+    '<div class="setting-row"><span class="tag">문항 수</span><div class="choices exam-counts">'+counts.map(x=>'<label><input type="radio" name="number" data-exam="count" value="'+x+'" '+(config.count===x?'checked':'')+(x>eligible.length?' disabled':'')+'><span>'+x+'문항</span></label>').join('')+'</div></div>'+
+    '<div class="setting-row"><label class="tag" for="exam-minutes">제한 시간</label><select id="exam-minutes" data-exam="minutes">'+asOptions([[0,'제한 없음'],[10,'10분'],[20,'20분'],[30,'30분'],[45,'45분'],[60,'60분']],config.minutes)+'</select></div>'+
+    (mock?'':'<div class="setting-row"><span class="tag">문제 순서</span><label class="choices switch"><input type="checkbox" role="switch" data-exam="random" '+(config.random?'checked':'')+'><span>무작위 출제</span></label></div>')+'</div>';
+  const summary='<section class="panel block exam-start"><div><strong class="tag">선택한 설정</strong> <span class="exam-summary">'+count+'문항 · '+(config.minutes?config.minutes+'분':'제한 없음')+(mock?'':' · '+(config.random?'무작위 출제':'기본 순서'))+'</span></div>'+btn('시험 시작','start',count?'':'disabled')+'</section>';
+  if(mock) {
+    const tabBar='<div class="mock-tabs" aria-label="모의고사 보기">'+[0,1].map(i=>button(i?'시험 기록':'시험 준비','exam-tab','','data-value="'+i+'" aria-pressed="'+(i===tab)+'"')).join('')+'</div>';
+    const history=panel(icon('file')+' '+(tab===1?'시험 기록':'최근 시험 기록'),examHistory(mode),'mock-history');
+    return tabBar+'<div class="stack">'+(tab===1?history:panel(icon('settings')+' 시험 설정',setup,'mock-settings')+summary+panel('문항 구성',mockSections.slice(0,count/10).map(([label],i)=>row((i*10+1)+'~'+((i+1)*10)+'번 · '+label)).join(''),'mock-outline')+history)+'</div>';
+  }
+  const sample=preview?'<div class="inset"><p>'+preview.prompt+'</p>'+preview.options.map((o,i)=>'<div class="row"><span class="num">'+String.fromCharCode(65+i)+'</span>'+escape(o)+'</div>').join('')+'</div>':row('출제할 어휘가 없습니다.');
+  return '<div class="stack"><div class="columns">'+panel(icon('settings')+' 시험 설정',setup)+panel(icon('book')+' 시험 미리보기',sample)+'</div>'+summary+panel(icon('file')+' 최근 시험 기록',examHistory(mode))+'</div>';
+}
+function examScreen() {
+  const {attempt:exam,result}=examStates[screen];
+  if(result) {
+    const feedback=result.questions.map((q,i)=>{
+      const response=result.answers[i]??'';
+      const status=q.answer===null?'자기 점검':response===q.answer?'정답':response?'오답':'미응답';
+      return '<li class="inset '+(q.answer===null?'':response===q.answer?'correct':'wrong')+'"><span class="tag">'+status+'</span><p>'+q.prompt+'</p>'+
+        '<p><strong>내 답:</strong> '+escape(response||'미응답')+'</p>'+
+        '<p><strong>'+(q.answer===null?'예시 답안':'정답')+':</strong> '+escape(q.answer??q.example)+'</p>'+
+        (q.answer!==null&&q.example?'<p class="metadata">'+escape(q.example)+'</p>':'')+'<div class="metadata">'+ref([q.level,q.page])+'</div></li>';
+    }).join('');
+    return '<div class="stack">'+panel('시험 결과','<strong>객관식 '+result.correct+' / '+result.scored+'</strong>'+(result.manual?'<p>서술형 '+result.manual+'문항은 아래 예시와 비교해 직접 점검하세요.</p>':'<p>아래에서 문항별 정답을 확인할 수 있습니다.</p>')+btn('시험 설정으로','reset-exam'))+
+    '<ol class="stack">'+feedback+'</ol></div>';
+  }
+  if(!exam) return examSettings();
+  const q=exam.questions[exam.index];
+  return panel('문제 '+(exam.index+1)+' / '+exam.questions.length,'<p class="metadata">'+escape(q.type)+' · '+q.level+' · <strong id="timer">'+timeLeft(exam)+'</strong></p>'+
+  '<p class="bigtext">'+q.prompt+'</p>'+
+  (q.options.length?q.options.map((o,i)=>'<label class="row option"><input type="radio" name="answer" value="'+escape(o)+'" '+(exam.answers[exam.index]===o?'checked':'')+'><span class="num">'+String.fromCharCode(65+i)+'</span>'+escape(o)+'</label>').join(''):
+  '<textarea id="exam-answer" lang="'+(q.type==='한→헝 문장번역'?'hu':'ko')+'" aria-label="서술형 답안" placeholder="번역을 작성하세요.">'+escape(exam.answers[exam.index])+'</textarea>')+
+  '<div class="actions">'+button('이전 문제','exam-prev','',exam.index===0?'disabled':'')+btn('다음 문제','exam-next',exam.index===exam.questions.length-1?'disabled':'')+btn('제출','submit-exam')+'</div>');
+}
+function timeLeft(exam) {
+  if(!exam?.deadline) return '제한 없음';
+  const seconds=Math.max(0,Math.ceil((exam.deadline-Date.now())/1000));
+  return [Math.floor(seconds/60),seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
+}
+function render() {
+  const [title,glyph]=routes[screen];
+  document.body.classList.toggle('mock-mode',screen==='mock');
+  nav.innerHTML=Object.entries(routes).filter(([k])=>k!=='sources').map(([k,[name,ic]])=>'<a href="#'+k+'" '+(screen===k?'class="active" aria-current="page"':'')+'>'+icon(ic)+' '+name+'</a>').join('');
+  document.querySelector('#crumb').textContent=title;
+  const markup={home:homeScreen,vocab:()=>note('vocab'),grammar:()=>note('grammar'),reading:readingScreen,writing:writingScreen,exam:examScreen,mock:examScreen,sources:sourceScreen}[screen]();
+  root.innerHTML='<div class="page-title"><h1>'+icon(glyph)+' '+title+'</h1><span class="scope"><b>범위</b>'+rangeText+'</span></div>'+markup;
+}
+function route() {
+  const routeId=location.hash.slice(1);
+  screen=Object.hasOwn(routes,routeId)?routeId:'home';
+  menu.setAttribute('aria-expanded','false');
+  nav.classList.remove('open');
+  render();
+  window.scrollTo(0,0);
+}
+function preserveDraft() {
+  const area=document.querySelector('#draft'), item=current('writing').item;
+  if(!area||!item) return;
+  const key=keyFor(item);
+  const old=progress.drafts[key];
+  const checks=[...root.querySelectorAll('[data-check]:checked')].map(x=>Number(x.dataset.check));
+  progress.drafts[key]={text:area.value,checks,done:!!old?.done&&old.text===area.value};
+  save();
+}
+function captureExam() {
+  const exam=examStates[screen]?.attempt;
+  if(!exam) return;
+  const input=root.querySelector('#exam-answer, input[name="answer"]:checked');
+  if(input) exam.answers[exam.index]=input.value;
+}
+function markExam(mode=screen) {
+  const state=examStates[mode];
+  const exam=state?.attempt;
+  if(!exam) return;
+  if(screen===mode) captureExam();
+  clearInterval(exam.timer);
+  const {questions,answers}=exam;
+  const scored=questions.filter(q=>q.answer!==null).length;
+  const correct=questions.reduce((n,q,i)=>n+Number(q.answer!==null&&q.answer===answers[i]),0);
+  state.result={questions,answers,correct,scored,manual:questions.length-scored};
+  progress.history.unshift({mode,date:new Intl.DateTimeFormat('ko-KR').format(new Date()),level:state.config.level==='all'?'A1·A2':state.config.level,total:questions.length,correct,scored,manual:state.result.manual});
+  save();
+  state.attempt=null;
+  if(screen===mode) {render();window.scrollTo(0,0);}
+}
+function beginExam() {
+  const mode=screen;
+  const state=examStates[mode], config=state.config;
+  const chosen=poolFor(mode,config).slice(0,config.count);
+  if(!chosen.length) return;
+  const questions=chosen.map((q,i)=>{
+    const offset=i % Math.max(q.options.length,1);
+    return {...q,options:config.random?shuffled(q.options):q.type==='틀린 곳 찾기'?q.options:[...q.options.slice(offset),...q.options.slice(0,offset)]};
+  });
+  const exam={questions,index:0,answers:[],deadline:config.minutes?Date.now()+config.minutes*60000:0};
+  state.attempt=exam;
+  if(exam.deadline) exam.timer=setInterval(()=>{
+    if(Date.now()>=exam.deadline){markExam(mode);return;}
+    const display=screen===mode?document.querySelector('#timer'):null;
+    if(display) display.textContent=timeLeft(exam);
+  },250);
+  render();
+}
+function speak(message) {
+  if(!('speechSynthesis' in window)) {announce('이 브라우저는 음성 재생을 지원하지 않습니다.');return;}
+  const voice=speechSynthesis.getVoices().find(v=>v.lang.toLowerCase().startsWith('hu'));
+  if(!voice) {alert('헝가리어 음성을 사용할 수 없습니다. 기기 또는 브라우저의 음성 설정에서 헝가리어를 확인하세요.');return;}
+  speechSynthesis.cancel();
+  const utterance=new SpeechSynthesisUtterance(message);
+  utterance.voice=voice; utterance.lang='hu-HU'; utterance.rate=.87;
+  speechSynthesis.speak(utterance);
+}
+menu.addEventListener('click',()=>{
+  const open=menu.getAttribute('aria-expanded')==='true';
+  menu.setAttribute('aria-expanded',String(!open));
+  nav.classList.toggle('open',!open);
+});
+window.addEventListener('hashchange',route);
+root.addEventListener('submit',e=>{
+  e.preventDefault();
+  if(e.target.id==='filter') {const s=settings[screen];s.query=document.querySelector('#query')?.value??'';s.selected=null;}
+  if(e.target.id==='source-filter') sourceQuery=document.querySelector('#source-query').value;
+  render();
+});
+root.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.id==='draft') {document.querySelector('#count').textContent=[...t.value].length+'자';preserveDraft();}
+  if(t.id==='translation') translationDrafts[keyFor(current('reading').item)]=t.value;
+  if(t.id==='exam-answer') captureExam();
+});
+root.addEventListener('change',e=>{
+  const t=e.target;
+  const filter=t.dataset.filter;
+  if(filter) {
+    if(screen==='writing') preserveDraft();
+    const s=settings[screen];
+    s[filter]=t.value; s.selected=null; s.query=document.querySelector('#query')?.value??s.query;
+    if(filter==='level') s.page='all';
+    translation=false; showAnswer=false; cardBack=false; render(); return;
+  }
+  if(t.id==='source-page') {sourcePage=Number(t.value);render();return;}
+  if(t.hasAttribute('data-check')) {preserveDraft();return;}
+  if(t.name==='answer') {captureExam();return;}
+  if(t.dataset.exam) {
+    const prop=t.dataset.exam;
+    const {config}=examStates[screen];
+    config[prop]=prop==='random'?t.checked:prop==='level'?t.value:Number(t.value);
+    if(prop==='level') {
+      const available=poolFor(screen,{...config,random:false}).length;
+      const sizes=screen==='mock'?[30,40,50]:[10,20,30];
+      if(config.count>available) config.count=sizes.filter(size=>size<=available).at(-1)??sizes[0];
+    }
+    render();
+  }
+});
+root.addEventListener('toggle',e=>{
+  if(e.target.id==='flash') review=e.target.open;
+  if(e.target.id==='example') showAnswer=e.target.open;
+},true);
+root.addEventListener('click',e=>{
+  const control=e.target.closest('[data-action]');
+  if(!control) return;
+  const a=control.dataset.action, value=control.dataset.value;
+  const info=data[screen]?current(screen):null;
+  if(a==='source') {openedSource=value;sourcePage=Number(control.dataset.page);render();document.querySelector('.source-view')?.scrollIntoView({block:'start'});return;}
+  if(a==='start') {beginExam();return;}
+  if(a==='exam-tab') {examStates[screen].tab=Number(value);render();return;}
+  if(a==='reset-exam') {examStates[screen].result=null;render();window.scrollTo(0,0);return;}
+  if(a==='submit-exam') {markExam();return;}
+  if(a==='exam-prev'||a==='exam-next') {captureExam();examStates[screen].attempt.index+=a==='exam-prev'?-1:1;render();return;}
+  if(!info?.item) return;
+  const {item,items,s}=info;
+  if(a==='speak'){speak(item[2]);return;}
+  if(a==='toggle-save'){
+    const key=keyFor(item);progress[screen][key]=!progress[screen][key];save();
+  }
+  if(a==='pick'||a==='prev'||a==='next') {
+    if(screen==='writing') preserveDraft();
+    const target=a==='pick'?items.find(x=>keyFor(x)===value):items[items.indexOf(item)+(a==='next'?1:-1)];
+    if(!target) return;
+    s.selected=keyFor(target);s.tab=screen==='reading'?s.tab:0;
+    translation=false;showAnswer=false;cardBack=false;
+  }
+  if(a==='reading-tab'||a==='grammar-tab') {s.tab=Number(value);translation=false;}
+  if(a==='translation') translation=!translation;
+  if(a==='big') {
+    bigText=!bigText;
+  }
+  if(a==='flip'){review=true;cardBack=!cardBack;}
+  if(a==='draft-save'||a==='draft-done') {
+    const key=keyFor(item);
+    preserveDraft();
+    const draft=progress.drafts[key];
+    if(a==='draft-done'&&!draft.text.trim()) {document.querySelector('#draft-status').textContent='완료하려면 답안을 먼저 작성하세요.';document.querySelector('#draft').focus();return;}
+    if(a==='draft-done') draft.done=true;
+    const saved=save();
+    document.querySelector('#draft-status').textContent=saved?(a==='draft-done'?'작성 완료':'이 브라우저에 임시 저장됨'):'이 브라우저에서 저장하지 못했습니다.';
+    return;
+  }
+  render();
+});
+route();
+
+
+
+
+let localPdfUrl;
+root.addEventListener('click',event=>{
+  if(event.target.closest('#open-local-pdf')) root.querySelector('#local-pdf').click();
+});
+root.addEventListener('change',event=>{
+  if(event.target.id!=='local-pdf') return;
+  const file=event.target.files[0];
+  if(!file) return;
+  const status=root.querySelector('#local-pdf-status');
+  if(file.type!=='application/pdf' && !/\.pdf$/i.test(file.name)) {
+    status.textContent='PDF 파일을 선택하세요.';
+    return;
+  }
+  if(localPdfUrl) URL.revokeObjectURL(localPdfUrl);
+  localPdfUrl=URL.createObjectURL(file);
+  const documentLink=document.createElement('a');
+  documentLink.className='button';
+  documentLink.href=localPdfUrl;
+  documentLink.target='_blank';
+  documentLink.rel='noopener';
+  documentLink.textContent=file.name+' 열기';
+  status.replaceChildren(documentLink);
+});
