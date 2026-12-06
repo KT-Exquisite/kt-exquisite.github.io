@@ -50,3 +50,5 @@ body{background:radial-gradient(ellipse at 18% 10%,#fff8df,transparent 65%),line
 .error-sentence{display:inline-flex;flex-wrap:wrap;gap:.4rem;margin-top:.65rem}
 .error-sentence span{padding:.2rem .45rem;border-bottom:2px solid var(--edge);background:#fff2cf}
 .error-sentence b{color:#865411;margin-right:.25rem}
+
+.grammar-panes{display:grid;margin-bottom:12px}.grammar-panes>[data-grammar-pane]{grid-area:1/1;min-width:0}.grammar-panes>[aria-hidden="true"]{visibility:hidden;pointer-events:none}

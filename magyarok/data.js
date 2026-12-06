@@ -211,5 +211,27 @@ const workbookGrammar = [["A1",94,95,"소유 접미사 인칭별 활용","모음
 ["A2",19,20,"자동사와 함께 쓰는 보어","자동사는 직접목적어 없이 쓰일 수 있지만 동사마다 결합하는 격이나 의문사가 다르다.","foglalkozik vmivel → Mivel?|találkozik vkivel → Kivel?|részt vesz vmin → Min?|hasonlít vkire → Kire?|költözik valahova → Hova?","Egy tanfolyamon veszek részt, és új emberekkel találkozom."],
 ["A2",20,21,"타동사와 목적격 결합","직접목적어에 -t 계열을 붙이고, 목적어가 특정되는지에 따라 동사를 활용한다. 일부 동사는 다른 보어도 함께 취한다.","lakást keres|egy autót bérel|hallgatja a szimfóniát|bemutatja Annát a barátainak","Lakást keresek, de ezt a lakást már ismerem."],
 ["A2",21,22,"초점 위치와 질문·답변","교재의 기본 패턴은 의문사, 새 정보, 대조되는 표현이 활용 동사 바로 앞에 오는 것이다. 같은 문장에서도 질문에 따라 초점이 바뀐다.","Ki tanul magyarul? → Anna.|Mióta tanul magyarul? → Szeptember óta.|Milyen nyelven tanul Anna? → Magyarul.|Anna nem angolul, hanem magyarul tanul.","Szeptember óta tanulok magyarul. / Szeptember óta magyarul tanulok."]].map(([level,page,last,title,rule,forms,example]) => Object.assign([level,page,title,rule,forms,example,level+' 문법교재 인쇄 '+page+(last===page?'':'~'+last)+'쪽'], {source:'workbook',last}));
-grammar.push(...workbookGrammar);
+
+const workbookMatches = [
+  [2,0,1],[3,2],[1,4],[4,5],[6,6],[5,7],[7,8],[8,9],[9,10],[10,11],
+  [11,13],[0,14],[12,15],[13,16],[14,17],[15,18],[16,19],[17,20],[18,21,22],[19,23]
+];
+const combinedWorkbookIndexes = new Set();
+const grammarSaveAliases = {};
+for (const [mainIndex,...workbookIndexes] of workbookMatches) {
+  const original=grammar[mainIndex];
+  const notes=workbookIndexes.map(index=>workbookGrammar[index]);
+  for(const index of workbookIndexes) combinedWorkbookIndexes.add(index);
+  const saveKey=original.slice(0,3).join('/');
+  grammarSaveAliases[saveKey]=notes.map(note=>'workbook/'+note.slice(0,3).join('/'));
+  const forms=[...new Set(notes.flatMap(note=>note[4].split('|')))];
+  const merged=[...original];
+  merged[3]=notes.map(note=>note[3]).join(' '+String.fromCharCode(10)+String.fromCharCode(10)).trim();
+  merged[4]=forms.join('|');
+  merged[5]=[...new Set([original[5],...notes.map(note=>note[5])])].join('|');
+  merged.source='shared';
+  grammar[mainIndex]=merged;
+}
+grammar.push(...workbookGrammar.filter((_,index)=>!combinedWorkbookIndexes.has(index)));
+
 

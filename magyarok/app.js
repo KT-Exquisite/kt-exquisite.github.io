@@ -27,6 +27,7 @@ const row = value => '<div class="row">'+escape(value)+'</div>';
 const hu = value => '<span lang="hu">'+escape(value)+'</span>';
 const isWorkbook = item => item.source==='workbook';
 const bookSource = item => isWorkbook(item)?'문법교재':'주교재';
+const matchesSource = (item,source) => !source || source==='all' || item.source==='shared' || source===bookSource(item);
 const pageKey = (item,page=item[1]) => item[0]+'/'+bookSource(item)+'/'+page;
 const itemPages = item => Array.from({length:(item.last??item[1])-item[1]+1},(_,i)=>item[1]+i);
 const ref = item => item[0]+' '+bookSource(item)+' '+item[1]+(item.last&&item.last!==item[1]?'~'+item.last:'')+'쪽';
@@ -36,6 +37,10 @@ const btn = (label,action,extra='') => button(label,action,'primary',extra);
 const data = {vocab:vocabulary,grammar,reading:passages,writing};
 const persisted = (()=>{try{return JSON.parse(localStorage.getItem('magyarok-progress-v1')) ?? {};}catch{return {};}})();
 const progress = {vocab:{},grammar:{},drafts:{},history:[],...persisted};
+for (const [key,aliases] of Object.entries(grammarSaveAliases)) {
+  if (aliases.some(alias=>progress.grammar[alias])) progress.grammar[key]=true;
+  for (const alias of aliases) delete progress.grammar[alias];
+}
 function save() {
   try { localStorage.setItem('magyarok-progress-v1',JSON.stringify(progress)); return true; }
   catch { announce('이 브라우저에서 진행 기록을 저장할 수 없습니다.'); return false; }
@@ -92,7 +97,7 @@ function selectedItems(route) {
   const s=settings[route];
   return data[route].filter(item=>(s.level==='all'||s.level===item[0])
     && (s.page==='all'||itemPages(item).some(page=>s.page===pageKey(item,page)))
-    && (!s.source||s.source==='all'||s.source===bookSource(item))
+    && matchesSource(item,s.source)
     && (!s.query||item.flat().join(' ').normalize('NFC').toLowerCase().includes(s.query.trim().normalize('NFC').toLowerCase()))
     && (s.status==='all'||s.status==='saved'&&progress[route][keyFor(item)]||s.status==='todo'&&!progress[route][keyFor(item)])
     && (!s.type||s.type==='all'||s.type===item[2]));
@@ -112,7 +117,7 @@ function toolbar(route, withSearch = true) {
     (withSearch?'<input id="query" type="search" aria-label="내용 검색" placeholder="'+routes[route][0]+' · 내용 검색" value="'+escape(s.query)+'">':'')+
     '<label>교재 <select data-filter="level">'+asOptions(levelOptions,s.level)+'</select></label>'+
     (route==='grammar'?'<label>자료 <select data-filter="source">'+asOptions([['all','전체 자료'],['주교재','주교재'],['문법교재','문법교재']],s.source||'all')+'</select></label>':'')+
-    '<label>인쇄 쪽수 <select data-filter="page">'+asOptions([['all','전체 쪽수'],...pages],s.page)+'</select></label>'+
+    (route==='grammar'?'':'<label>인쇄 쪽수 <select data-filter="page">'+asOptions([['all','전체 쪽수'],...pages],s.page)+'</select></label>')+
     (route==='vocab'||route==='grammar'?'<label>'+label+' <select data-filter="status">'+asOptions(route==='grammar'?[['all','전체'],['saved','저장함']]:[['all','전체'],['saved','암기함'],['todo','미암기']],s.status)+'</select></label>':'')+
     (route==='writing'?'<label>연습 유형 <select data-filter="type">'+asOptions([['all','전체'],...[...new Set(writing.map(x=>x[2]))].map(v=>[v,v])],s.type||'all')+'</select></label>':'')+
     (route==='reading'?tabs(['본문 읽기','번역 연습'],s.tab,'reading-tab')+button(bigText?'기본 글자 크기':'큰 글자로 보기','big'):'')+
@@ -121,7 +126,7 @@ function toolbar(route, withSearch = true) {
 function listPanel(route,items,item) {
   const title=route==='grammar'?'문법 목록':'단어 목록';
   return '<details class="panel block" open><summary>'+icon('list')+' '+title+' ('+items.length+')</summary><div class="list">'+items.map((entry,i)=>
-    button('<span class="num">'+(i+1)+'</span><span>'+escape(entry[2])+'<small>'+ref(entry)+'</small></span>','pick',entry===item?'active':'','data-value="'+escape(keyFor(entry))+'" aria-pressed="'+(entry===item)+'"')).join('')+(items.length?'':row('검색 조건에 맞는 자료가 없습니다.'))+'</div></details>';
+    button('<span class="num">'+(i+1)+'</span><span>'+escape(entry[2])+(route==='grammar'?'':'<small>'+ref(entry)+'</small>')+'</span>','pick',entry===item?'active':'','data-value="'+escape(keyFor(entry))+'" aria-pressed="'+(entry===item)+'"')).join('')+(items.length?'':row('검색 조건에 맞는 자료가 없습니다.'))+'</div></details>';
 }
 function pager(items,item,word) {
   const index=items.indexOf(item);
@@ -137,9 +142,10 @@ function note(route) {
       '<details class="panel block extra" '+(review?'open':'')+' id="flash"><summary>'+icon('book')+' 단어 카드로 복습하기</summary><div class="inset"><p>'+ (cardBack?escape(item[3]):hu(item[2]))+'</p>'+button(cardBack?'단어 다시 보기':'뜻 뒤집기','flip')+'</div>'+pager(items,item,'카드')+'</details>';
   }
   if(item && route==='grammar') {
-    const sections=['<h3>핵심 규칙</h3>'+row(item[3]),'<h3>형태 정리</h3><div class="columns">'+item[4].split('|').map(row).join('')+'</div>','<h3>예문</h3>'+row(item[5])];
-    inner=tabs(['설명','형태','예문'],s.tab,'grammar-tab')+'<div class="inset">'+(s.tab===0?sections.join(''):sections[s.tab])+
-      '<p class="metadata">'+escape(item[6])+'</p>'+button(progress.grammar[keyFor(item)]?'✓ 저장함':'문법 저장','toggle-save')+'</div>'+pager(items,item,'문법');
+    const sections=['<h3>핵심 규칙</h3>'+item[3].split(/\n+/).map(text=>row(text.trim())).join(''),'<h3>형태 정리</h3><div class="columns">'+item[4].split('|').map(row).join('')+'</div>','<h3>예문</h3>'+item[5].split('|').map(row).join('')];
+    inner=tabs(['설명','형태','예문'],s.tab,'grammar-tab')+'<div class="inset"><div class="grammar-panes">'+sections.map((section,i)=>
+      '<div data-grammar-pane="'+i+'" '+(s.tab===i?'':'inert aria-hidden="true"')+'>'+section+'</div>').join('')+'</div>'+
+      button(progress.grammar[keyFor(item)]?'✓ 저장함':'문법 저장','toggle-save')+'</div>'+pager(items,item,'문법');
   }
   return toolbar(route)+'<div class="columns notes">'+listPanel(route,items,item)+panel(icon('book')+' '+(route==='vocab'?'단어 자세히 보기':escape(item?.[2]??'문법 자세히 보기')),inner)+'</div>';
 }
@@ -244,7 +250,7 @@ function render() {
   nav.innerHTML=Object.entries(routes).filter(([k])=>k!=='sources').map(([k,[name,ic]])=>'<a href="#'+k+'" '+(screen===k?'class="active" aria-current="page"':'')+'>'+icon(ic)+' '+name+'</a>').join('');
   document.querySelector('#crumb').textContent=title;
   const markup={home:homeScreen,vocab:()=>note('vocab'),grammar:()=>note('grammar'),reading:readingScreen,writing:writingScreen,exam:examScreen,mock:examScreen,sources:sourceScreen}[screen]();
-  root.innerHTML='<div class="page-title"><h1>'+icon(glyph)+' '+title+'</h1><span class="scope"><b>범위</b>'+rangeText+'</span></div>'+markup;
+  root.innerHTML='<div class="page-title"><h1>'+icon(glyph)+' '+title+'</h1>'+(screen==='grammar'?'':'<span class="scope"><b>범위</b>'+rangeText+'</span>')+'</div>'+markup;
 }
 function route() {
   const routeId=location.hash.slice(1);
@@ -382,7 +388,17 @@ root.addEventListener('click',e=>{
     s.selected=keyFor(target);s.tab=screen==='reading'?s.tab:0;
     translation=false;showAnswer=false;cardBack=false;
   }
-  if(a==='reading-tab'||a==='grammar-tab') {s.tab=Number(value);translation=false;}
+  if(a==='grammar-tab') {
+    s.tab=Number(value);
+    for(const tab of root.querySelectorAll('[data-action="grammar-tab"]')) tab.setAttribute('aria-pressed',String(tab===control));
+    for(const pane of root.querySelectorAll('[data-grammar-pane]')) {
+      const inactive=Number(pane.dataset.grammarPane)!==s.tab;
+      pane.inert=inactive;
+      pane.setAttribute('aria-hidden',String(inactive));
+    }
+    return;
+  }
+  if(a==='reading-tab') {s.tab=Number(value);translation=false;}
   if(a==='translation') translation=!translation;
   if(a==='big') {
     bigText=!bigText;
@@ -396,6 +412,21 @@ root.addEventListener('click',e=>{
     if(a==='draft-done') draft.done=true;
     const saved=save();
     document.querySelector('#draft-status').textContent=saved?(a==='draft-done'?'작성 완료':'이 브라우저에 임시 저장됨'):'이 브라우저에서 저장하지 못했습니다.';
+    return;
+  }
+  const grammarList=screen==='grammar'?root.querySelector('details:has(.list)'):null;
+  if(grammarList) {
+    const {scrollY}=window, {scrollTop}=grammarList.querySelector('.list');
+    const wasOpen=grammarList.open, wasFocused=document.activeElement===control;
+    render();
+    const newList=root.querySelector('details:has(.list)');
+    newList.open=wasOpen;
+    newList.querySelector('.list').scrollTop=scrollTop;
+    if(wasFocused) {
+      const replacement=[...root.querySelectorAll('[data-action]')].find(el=>el.dataset.action===a&&el.dataset.value===value);
+      replacement?.focus({preventScroll:true});
+    }
+    window.scrollTo(0,scrollY);
     return;
   }
   render();
