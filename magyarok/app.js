@@ -34,12 +34,29 @@ const ref = item => item[0]+' '+bookSource(item)+' '+item[1]+(item.last&&item.la
 const keyFor = item => item[8] ?? (isWorkbook(item)?'workbook/':'')+item.slice(0,3).join('/');
 const vocabHead = word => word.normalize('NFC').toLowerCase();
 const vocabKey = word => 'vocab/'+vocabHead(word);
+// MagyarOK A2+, printed p. 25, exercise 22 and its headings.
+const bodyVocabulary = new Map([
+  ['testrész','신체 부위, 몸의 부분'],['test','몸, 신체'],['fej','머리'],['homlok','이마'],
+  ['szemöldök','눈썹'],['áll','턱 / 서 있다'],['haj','머리카락, 머리털'],
+  ['szem','눈'],['orr','코'],['fül','귀'],['nyak','목'],['száj','입'],['arc','얼굴, 낯'],
+  ['könyök','팔꿈치'],['váll','어깨'],['mellkas','가슴, 흉곽'],['térd','무릎'],
+  ['kar','팔'],['láb','다리, 발'],['lábfej','발'],['has','배, 복부'],['hát','등 / 음, 글쎄'],
+  ['kéz','손'],
+]);
+const bodyRef=['A2',25,'book'];
+const courseIndex=new Map(courseVocabulary.map(row=>[vocabHead(row[0]),row]));
+for(const [word,meaning] of bodyVocabulary) {
+  const original=courseIndex.get(word);
+  courseIndex.set(word,[word,meaning,true,original?.[3],bodyRef,original?.[4]]);
+}
+const courseEntries=[...courseIndex.values()].sort((a,b)=>a[0].localeCompare(b[0],'hu'));
 const curatedVocab = new Map(vocabulary.map(item=>[vocabHead(item[2]),item]));
-const vocabNotes = courseVocabulary.map(([word,meaning,,a1,a2])=>{
+const vocabNotes = courseEntries.map(([word,meaning,,a1,a2,extraRef])=>{
   const curated=curatedVocab.get(vocabHead(word));
-  const refs=[a1,a2].filter(Boolean).map(([level,page,source])=>Object.assign([level,page],{source}));
+  const refs=[a1,a2,extraRef===a2||extraRef?.every((value,i)=>value===a2?.[i])?undefined:extraRef]
+    .filter(Boolean).map(([level,page,source])=>Object.assign([level,page],{source}));
   const [level,page]=refs[0];
-  return Object.assign([level,page,word,meaning,curated?.[4],curated?.[5]],{refs,source:refs[0].source,8:vocabKey(word)});
+  return Object.assign([level,page,word,meaning,curated?.[4],curated?.[5]],{refs,source:refs[0].source,7:bodyVocabulary.has(word)?'신체 명칭 testrészek':'',8:vocabKey(word)});
 });
 const tabs = (items,active,action) => '<div class="tabs">'+items.map((label,i)=>button(label,action,'','data-value="'+i+'" aria-pressed="'+(i===active)+'"')).join('')+'</div>';
 const btn = (label,action,extra='') => button(label,action,'primary',extra);
@@ -117,6 +134,13 @@ const wordAnswerAliases = {
   szülő:['부모님','어버이'],
   'gyereket nevel':['아이를 기르다','자녀를 키우다','자녀를 기르다','자녀를 양육하다','아이를 양육하다'],
   szemöldök:['눈썹 털'],
+  fej:['두부'],
+  haj:['두발','머리카락','머리털'],
+  nyak:['목덜미를 포함한 목'],
+  mellkas:['가슴통','흉부'],
+  térd:['무릎 부위'],
+  lábfej:['발 부분'],
+  has:['배 부분'],
   göndör:['곱슬한','곱슬인','곱슬곱슬하다','곱슬머리의','곱슬'],
   öltöny:['양복','신사복','남성 정장','슈트','수트'],
   előtér:['앞쪽','전경부','앞부분','앞쪽 공간','현관 홀','로비'],
@@ -179,9 +203,13 @@ function isExamAnswerCorrect(question,response='') {
   const parts=answerParts(response);
   return parts.length>0&&parts.every(part=>keys.has(normalizeWordAnswer(part)));
 }
-const bank=vocabulary.map(item=>makeWordQuestion(item,item[2],item[3],true,item[5]));
+const bank=[
+  ...vocabulary.map(item=>makeWordQuestion(item,item[2],item[3],true,item[5])),
+  ...[...bodyVocabulary].filter(([word])=>!vocabulary.some(item=>item[0]==='A2'&&item[2]===word))
+    .map(([word,meaning])=>makeWordQuestion(bodyRef,word,meaning,true)),
+];
 function fullVocabularyPool(level) {
-  return courseVocabulary.flatMap(([word,meaning,graded,a1,a2])=>{
+  return courseEntries.flatMap(([word,meaning,graded,a1,a2])=>{
     const entry=level==='A1'?a1:level==='A2'?a2:a1??a2;
     if(!entry) return [];
     const [bookLevel,page,source]=entry;
@@ -304,13 +332,23 @@ function mockScenes() {
       ['a te',second,there+' vannak',[first,third,singular],'2인칭 단수 소유자와 복수 소유물'],
       '내 '+particle(ko,'은','는')+' '+kr1+'에 있고, 네 '+particle(ko,'은','는')+' '+kr2+'에 있다.');
   }
-  for(const [color,ko] of [['barna','갈색'],['fekete','검은색'],['szőke','금색'],['vörös','붉은색'],['ősz','회색']]) for(const [dress,huDress,koDress] of [
+  for(const [description,form,ko,wrong] of [
+    ['barna','hajú','갈색 머리를 가진',['haja','haját','hajon']],
+    ['fekete','hajú','검은 머리를 가진',['haja','haját','hajon']],
+    ['szőke','hajú','금발인',['haja','haját','hajon']],
+    ['vörös','hajú','붉은 머리를 가진',['haja','haját','hajon']],
+    ['kék','szemű','파란 눈을 가진',['szeme','szemét','szemben']],
+    ['barátságos','arcú','인상이 친근한',['arca','arcát','arcon']],
+    ['nagy','orrú','코가 큰',['orra','orrát','orron']],
+    ['széles','vállú','어깨가 넓은',['válla','vállát','vállon']],
+    ['hosszú','lábú','다리가 긴',['lába','lábát','lábon']]
+  ]) for(const [dress,huDress,koDress] of [
     ['fehér','inges','흰 셔츠'],['piros','blúzos','빨간 블라우스'],['szürke','öltönyös','회색 정장'],
     ['kék','pólós','파란 티셔츠'],['zöld','inges','초록 셔츠']
   ]) {
-    add('A2',26,17,['A '+color,'hajú','ember itt áll',['haja','haját','hajon'],'머리카락을 묘사하는 -ú'],
+    add('A2',26,17,['A '+description,form,'ember itt áll',wrong,'신체 특징을 묘사하는 -(j)ú/-(j)ű'],
       ['a '+dress,huDress,'ember pedig ott áll',[huDress+'t',huDress+'re',huDress+'sel'],'옷차림을 묘사하는 -s 계열'],
-      ko+' 머리인 사람은 여기 서 있고, '+particle(koDress,'을','를')+' 입은 사람은 저기 서 있다.');
+      ko+' 사람은 여기 서 있고, '+particle(koDress,'을','를')+' 입은 사람은 저기 서 있다.');
   }
   for(const [nom,acc,bad,ko] of [
     ['ló','lovat','lót','말'],['tó','tavat','tót','호수'],['torony','tornyot','toronyt','탑'],['szobor','szobrot','szobort','조각상']
