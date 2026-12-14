@@ -214,6 +214,188 @@ function makeMockSections(rows,source) {
 const workbookSections=makeMockSections(workbookMock,'workbook');
 const hardMainSections=makeMockSections(hardMock.map(([level,page,,...tasks])=>[level,page,...tasks]));
 const hardWorkbookSections=makeMockSections(hardMock.map(([level,,page,...tasks])=>[level,page,...tasks]),'workbook');
+function mockScenes() {
+  const scenes=[];
+  const add=(level,main,workbook,a,b,ko)=>scenes.push({level,main,workbook,a,b,ko});
+  const particle=(word,withFinal,withoutFinal)=>word+((word.charCodeAt(word.length-1)-0xAC00)%28?withFinal:withoutFinal);
+  for(const [thing,own,other,ko] of [
+    ['könyv','könyvem','könyved','책'],['táska','táskám','táskád','가방'],
+    ['kulcs','kulcsom','kulcsod','열쇠'],['bicikli','biciklim','biciklid','자전거'],['kabát','kabátom','kabátod','코트']
+  ]) for(const [when,negative,positive,kr] of [
+    ['Ma','nincs','van','오늘'],['Tegnap','nem volt','volt','어제'],
+    ['Holnap','nem lesz','lesz','내일'],['Most','nincs','van','지금'],['Jövő héten','nem lesz','lesz','다음 주에']
+  ]) {
+    add('A1',170,97,[when+' nekem',negative,own,['nem vagyok','nem vagytok','nincsenek'],'1인칭 소유의 부정'],
+      ['neked viszont',positive,other,['vagy','vagyok','vagyunk'],'2인칭 소유의 긍정'],
+      kr+' 나에게는 '+particle(ko,'이','가')+' 없'+(when==='Tegnap'?'었지만':when==='Holnap'||when==='Jövő héten'?'겠지만':'지만')+', 너에게는 있'+(when==='Tegnap'?'었다.':when==='Holnap'||when==='Jövő héten'?'을 것이다.':'다.'));
+  }
+  for(const [place,kr] of [['a kávézóban','카페에서'],['az állomáson','역에서'],['otthon','집에서'],['az irodában','사무실에서'],['az iskolában','학교에서']]) {
+    for(const [person,acc,pn] of [['Anna','Annát','언너'],['Juli','Julit','줄리'],['Péter','Pétert','페테르'],['Zita','Zitát','지터']]) {
+      add('A1',174,103,['Holnap téged', 'várlak',place,['várom','várok','vársz'],'친칭 2인칭 목적어에 -lak'],
+        ['utána '+acc,'várom',place,['várlak','várok','vársz'],'고유명사 목적어에 정활용'],
+        '내일 '+kr+' 너를 기다리고, 그다음에는 '+pn+'도 거기서 기다릴 거야.');
+    }
+  }
+  for(const [object,ko] of [['A lámpa','등'],['A kép','그림'],['A táska','가방'],['A doboz','상자'],['A szék','의자']]) {
+    for(const [ref,kr,post,meaning,next,nextKo] of [
+      ['az ablak','창문','mellett','옆','az ajtó','문'],['az asztal','탁자','alatt','아래','a szék','의자'],
+      ['az ágy','침대','fölött','위','a polc','선반'],['a szekrény','장롱','mögött','뒤','az ajtó','문']
+    ]) {
+      if(object.toLowerCase()===next)continue;
+      add('A1',182,105,[object+' '+ref,post,'van',[post+'e',post+'t',post+'be'],'기준 명사 뒤에 위치 후치사'],
+        ['nem '+next,'előtt','',['előttre','előtte','előttől'],'부정하는 위치에도 후치사'],
+        particle(ko,'은','는')+' '+kr+' '+meaning+'에 있고, '+nextKo+' 앞에 있지는 않다.');
+    }
+  }
+  for(const [time,day,ordinal,kr] of [
+    ['Május','elseje','elsején','5월 1일'],['Június','hatodika','hatodikán','6월 6일'],
+    ['Január','hetedike','hetedikén','1월 7일'],['Március','tizedike','tizedikén','3월 10일'],['Április','ötödike','ötödikén','4월 5일']
+  ]) for(const [action,ko] of [['utazom','여행을 간다'],['vizsgázom','시험을 본다'],['dolgozom','일한다'],['találkozunk','우리는 만난다'],['tanulok','공부한다']]) {
+    add('A1',173,104,['Ma '+time.toLowerCase(),day,'van',[ordinal,'első','hatodik'],'날짜 자체를 나타내는 서수형'],
+      [time.toLowerCase(),ordinal,action,[day,'első','hatodik'],'사건이 일어나는 날짜를 나타내는 형태'],
+      '오늘은 '+kr+'이다. '+kr+'에 '+ko+'.');
+  }
+  for(const [drink,koDrink] of [['teát','차'],['vizet','물'],['kávét','커피'],['tejet','우유']]) for(const [food,koFood] of [
+    ['almát','사과'],['kenyeret','빵'],['sajtot','치즈'],['levest','수프']
+  ]) {
+    add('A1',172,101,['Tegnap '+drink,'ittam','',['ittál','ittunk','iszom'],'iszik의 1인칭 단수 과거'],
+      ['aztán '+food,'ettem','',['ettél','ettünk','eszem'],'eszik의 1인칭 단수 과거'],
+      '어제 '+particle(koDrink,'을','를')+' 마시고 나서 '+particle(koFood,'을','를')+' 먹었다.');
+  }
+  for(const [show,itemKo] of [['a filmet','영화'],['a híradót','뉴스'],['a sorozatot','연속극'],['a műsort','프로그램']]) for(const [food,foodKo] of [
+    ['a levest','수프'],['a rizst','쌀'],['a tésztát','파스타'],['a húst','고기']
+  ]) {
+    add('A1',185,106,['Mi '+food,'főzzük','',['főzjük','főzünk','főzik'],'főz의 1인칭 복수 정활용'],
+      ['közben '+show,'nézzük','',['nézjük','nézünk','nézik'],'néz의 1인칭 복수 정활용'],
+      '우리는 '+particle(foodKo,'을','를')+' 요리하면서 '+particle(itemKo,'을','를')+' 본다.');
+  }
+  for(const [profession,job] of [['tanár','교사'],['mérnök','엔지니어'],['orvos','의사'],['diák','학생'],['újságíró','기자']]) for(const [at,loc,expected,wrong,ko] of [
+    ['a','postán','postára',['postáról','postához'],'우체국'],['az','egyetemen','egyetemre',['egyetemről','egyetemhez'],'대학교'],
+    ['egy','bankban','bankba',['bankból','bankhoz'],'은행'],['egy','cégnél','céghez',['cégtől','cégbe'],'회사'],
+    ['a','városházán','városházára',['városházáról','városházához'],'시청']
+  ]) {
+    add('A2',13,6,['A kollégám '+profession+', és '+at,loc,'dolgozik',[expected,...wrong],'근무하는 위치에 쓰는 격'],
+      ['én ma '+(at==='egy'?'a':at),expected,'megyek',[loc,...wrong],'이동 목적지에 쓰는 격'],
+      '내 동료는 '+job+'이고 '+ko+'에서 일한다. 나는 오늘 그곳에 간다.');
+  }
+  for(const [person,acc,kr] of [['Anna','Annát','언너'],['Péter','Pétert','페테르'],['Judit','Juditot','유디트'],['András','Andrást','언드라시'],['Zsófi','Zsófit','조피']]) for(const [one,many,ko,multi] of [
+    ['a történelem','a régi filmek','역사','옛 영화들'],['az irodalom','a könyvek','문학','책들'],
+    ['a zene','a koncertek','음악','콘서트들'],['a festészet','a szobrok','회화','조각상들'],
+    ['a sport','a nyelvek','스포츠','여러 언어']
+  ]) {
+    add('A2',18,13,[acc, 'érdekli',one,['érdeklik','érdekelem','érdekeljük'],'단수 주어에 3인칭 단수 정활용'],
+      ['őt egyébként','érdeklik',many,['érdekli','érdekeled','érdekeljük'],'복수 주어에 3인칭 복수 정활용'],
+      particle(kr,'은','는')+' '+ko+'에 관심이 있고 '+multi+'에도 관심이 있다.');
+  }
+  for(const [singular,first,second,third,ko] of [
+    ['autó','autóim','autóid','autói','자동차'],['testvér','testvéreim','testvéreid','testvérei','형제자매'],
+    ['rokon','rokonaim','rokonaid','rokonai','친척'],['barát','barátaim','barátaid','barátai','친구'],
+    ['könyv','könyveim','könyveid','könyvei','책']
+  ]) for(const [here,there,kr1,kr2] of [
+    ['itt','ott','여기','저기'],['otthon','máshol','집','다른 곳'],['nálam','nálad','내 쪽','네 쪽'],
+    ['közel','messze','가까운 곳','먼 곳'],['ott','itt','저기','여기']
+  ]) {
+    add('A2',20,16,['Az én',first,here+' vannak',[second,third,singular],'1인칭 단수 소유자와 복수 소유물'],
+      ['a te',second,there+' vannak',[first,third,singular],'2인칭 단수 소유자와 복수 소유물'],
+      '내 '+particle(ko,'은','는')+' '+kr1+'에 있고, 네 '+particle(ko,'은','는')+' '+kr2+'에 있다.');
+  }
+  for(const [color,ko] of [['barna','갈색'],['fekete','검은색'],['szőke','금색'],['vörös','붉은색'],['ősz','회색']]) for(const [dress,huDress,koDress] of [
+    ['fehér','inges','흰 셔츠'],['piros','blúzos','빨간 블라우스'],['szürke','öltönyös','회색 정장'],
+    ['kék','pólós','파란 티셔츠'],['zöld','inges','초록 셔츠']
+  ]) {
+    add('A2',26,17,['A '+color,'hajú','ember itt áll',['haja','haját','hajon'],'머리카락을 묘사하는 -ú'],
+      ['a '+dress,huDress,'ember pedig ott áll',[huDress+'t',huDress+'re',huDress+'sel'],'옷차림을 묘사하는 -s 계열'],
+      ko+' 머리인 사람은 여기 서 있고, '+particle(koDress,'을','를')+' 입은 사람은 저기 서 있다.');
+  }
+  for(const [nom,acc,bad,ko] of [
+    ['ló','lovat','lót','말'],['tó','tavat','tót','호수'],['torony','tornyot','toronyt','탑'],['szobor','szobrot','szobort','조각상']
+  ]) for(const [place,kr] of [['a képen','그림에서'],['a fényképen','사진에서'],['a filmben','영화에서'],['a könyvben','책에서']]) {
+    add('A2',19,15,['Egy',acc,'látok '+place,[bad,nom,acc+'ot'],'명사 '+nom+'의 불규칙 목적격'],
+      ['a testvérem viszont','nem látja','',['nem látok','nem látod','nem látjuk'],'생략된 특정 목적어에 3인칭 단수 정활용'],
+      '나는 '+kr+' '+ko+' 하나를 볼 수 있지만, 내 형제자매는 그것을 보지 못한다.');
+  }
+  for(const [course,form,ko] of [
+    ['tanfolyam','tanfolyamon','강좌'],['szeminárium','szemináriumon','세미나'],['előadás','előadáson','강연'],['konferencia','konferencián','학술회의']
+  ]) for(const [friend,kr] of [['Annával','언너'],['Péterrel','페테르'],['Judittal','유디트'],['Zitával','지터']]) {
+    add('A2',15,19,['Egy',form,'veszek részt',[course+'ra',course+'t',course+'hoz'],'részt vesz에 쓰는 장소 격어미'],
+      ['utána '+friend,'találkozom','',['találkozol','találkozik','találkoznak'],'találkozik의 1인칭 단수 현재'],
+      '나는 '+ko+'에 참여하고 나서 '+kr+'와 만난다.');
+  }
+  return scenes;
+}
+
+function generatedMockQuestion(scene,type,workbook,hard) {
+  const item=Object.assign([scene.level,workbook?scene.workbook:scene.main],{source:workbook?'workbook':undefined});
+  const {a,b,ko}=scene;
+  const clause=(parts,target=parts[1])=>[parts[0],target,parts[2]].filter(Boolean).join(' ');
+  const sentence=clause(a)+', '+clause(b)+'.';
+  const capital=text=>text[0].toLocaleUpperCase('hu')+text.slice(1);
+  if(type===0||type===1) {
+    const huSentence=hard?'Azt mondta, hogy '+sentence.replace(/^(A[z]?|Ma|Tegnap|Holnap|Most|Jövő|Egy)(?= )/u,word=>word.toLowerCase()):sentence;
+    const koSentence=hard?'그 사람의 말에 따르면, '+ko:ko;
+    return type===0?makeQuestion(item,mockSections[type][0],hu(huSentence),null,[],koSentence):
+      makeQuestion(item,mockSections[type][0],escape(koSentence),null,[],huSentence);
+  }
+  if(type===2) {
+    const rules=[...new Set([
+      a[4],b[4],'장소로부터 멀어지는 방향','과거 1인칭 단수 정활용',
+      '3인칭 복수 소유자와 단수 소유물','직접목적어의 복수 표지'
+    ])];
+    const distractors=shuffled(rules.filter(rule=>rule!==a[4]&&rule!==b[4])).slice(0,3);
+    const answer=hard?a[4]+' / '+b[4]:a[4];
+    const marked=(p)=>(p[0]+' [ '+p[1]+' ] '+p[2]).trim();
+    const question=hard?marked(a)+', '+marked(b)+'. 두 표시 부분을 순서대로 설명한 것은?':
+      marked(a)+', '+clause(b)+'. 표시된 형태의 문법 기능은?';
+    const options=hard?[answer,b[4]+' / '+a[4],a[4]+' / '+distractors[0],distractors[1]+' / '+b[4]]:[answer,...distractors];
+    return makeQuestion(item,mockSections[type][0],escape(question),answer,[...new Set(options)]);
+  }
+  if(type===3) {
+    const incorrectPart=hard&&Math.random()<.5?b:a;
+    const wrong=shuffled(incorrectPart[3])[0];
+    const first=[a[0],incorrectPart===a?wrong:a[1],a[2]].filter(Boolean);
+    const second=[b[0],incorrectPart===b?wrong:b[1],b[2]].filter(Boolean);
+    first[first.length-1]+=',';
+    second[second.length-1]+='.';
+    const segments=[...first,...second];
+    const wrongIndex=(incorrectPart===b?first.length:0)+1;
+    const question=makeErrorQuestion(Object.assign([...item,segments.join('|'),segments[wrongIndex],sentence],{source:item.source}));
+    question.options=segments.map((segment,i)=>(i+1)+'. '+segment);
+    question.answer=question.options[wrongIndex];
+    return question;
+  }
+  const answer=hard?a[1]+' / '+b[1]:a[1];
+  const options=hard?[answer,a[3][0]+' / '+b[1],a[1]+' / '+b[3][0],a[3][1]+' / '+b[3][1]]:[answer,...a[3]];
+  const prompt=hard?capital(clause(a,'___'))+', '+clause(b,'___')+'.':capital(clause(a,'___'))+', '+clause(b)+'.';
+  return makeQuestion(item,mockSections[type][0],hu(prompt),answer,options,sentence);
+}
+
+const recentMockKey='magyarok-last-generated-mock';
+let recentMock=(()=>{
+  try {return new Set(JSON.parse(sessionStorage.getItem(recentMockKey)??'[]'));} catch {return new Set();}
+})();
+function generateMockExam(config) {
+  const workbook=config.level==='workbook', hard=config.difficulty==='hard';
+  const levels=workbook||config.level==='all'?['A1','A2']:[config.level];
+  const scenes=mockScenes();
+  const usedScenes=new Set();
+  const usedPrompts=new Set();
+  const questions=mockSections.slice(0,config.count/10).flatMap((_,type)=>shuffled(levels.flatMap(level=>{
+    const fresh=[], repeats=[];
+    for(const scene of shuffled(scenes.filter(item=>item.level===level&&!usedScenes.has(item)))) {
+      const question=generatedMockQuestion(scene,type,workbook,hard);
+      if(usedPrompts.has(question.prompt)||fresh.some(entry=>entry.question.prompt===question.prompt)||repeats.some(entry=>entry.question.prompt===question.prompt)) continue;
+      (recentMock.has(question.prompt)?repeats:fresh).push({scene,question});
+      if(fresh.length===10/levels.length) break;
+    }
+    const selected=fresh.concat(repeats).slice(0,10/levels.length);
+    selected.forEach(({scene,question})=>{usedScenes.add(scene);usedPrompts.add(question.prompt);});
+    return selected.map(({question})=>question);
+  })));
+  if(questions.length!==config.count) return [];
+  recentMock=new Set(questions.map(q=>q.prompt));
+  try {sessionStorage.setItem(recentMockKey,JSON.stringify([...recentMock]));} catch {}
+  return questions;
+}
 function poolFor(mode,config,draw=false) {
   if(mode==='exam') {
     const words=config.count==='all'?fullVocabularyPools[config.level]:bank.filter(q=>config.level==='all'||q.level===config.level);
@@ -453,7 +635,7 @@ function markExam(mode=screen) {
 function beginExam() {
   const mode=screen;
   const state=examStates[mode], config=state.config;
-  const pool=poolFor(mode,config,true);
+  const pool=mode==='mock'?generateMockExam(config):poolFor(mode,config,true);
   const chosen=pool.slice(0,examCount(config,pool.length));
   if(!chosen.length) return;
   const questions=mode==='mock'?chosen.map(q=>q.type==='틀린 곳 찾기'?q:{...q,options:shuffled(q.options)}):chosen;
