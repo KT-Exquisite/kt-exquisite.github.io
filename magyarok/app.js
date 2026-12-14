@@ -560,43 +560,168 @@ const recentMockKey='magyarok-last-generated-mock';
 let recentMock=(()=>{
   try {return new Set(JSON.parse(sessionStorage.getItem(recentMockKey)??'[]'));} catch {return new Set();}
 })();
-function generateMockExam(config) {
-  const workbook=config.level==='workbook', hard=config.difficulty==='hard';
-  const levels=workbook||config.level==='all'?['A1','A2']:[config.level];
-  const scenes=mockScenes();
-  const usedScenes=new Set();
-  const readingPool=passages.filter(p=>isWorkbook(p)===workbook).flatMap(p=>p[3].map((sentence,i)=>({p,sentence,ko:p[4][i]})));
-  const usedLines=new Set();
-  const usedPrompts=new Set();
-  const questions=mockSections.slice(0,config.count/10).flatMap((_,type)=>shuffled(levels.flatMap(level=>{
-    const fresh=[], repeats=[];
-    if(type<2){
-      const lines=shuffled(readingPool.filter(r=>r.p[0]===level&&!usedLines.has(r.sentence)));
-      for(const line of lines){
-        const {p,sentence,ko}=line;
-        const prompt=type===0?hu(sentence):escape(ko);
-        if(usedPrompts.has(prompt)||recentMock.has(prompt)||fresh.some(x=>x.question.prompt===prompt)) continue;
-        if(hard&&sentence.split(' ').length<7) continue;
-        fresh.push({scene:line,question:makeQuestion(p,mockSections[type][0],prompt,null,[],type===0?ko:sentence)});
-        usedLines.add(sentence);
-        if(fresh.length>=Math.ceil(3/levels.length))break;
-      }
-    }
-    for(const scene of shuffled(scenes.filter(item=>item.level===level&&!usedScenes.has(item)))) {
-      const question=generatedMockQuestion(scene,type,workbook,hard);
-      if(usedPrompts.has(question.prompt)||fresh.some(entry=>entry.question.prompt===question.prompt)||repeats.some(entry=>entry.question.prompt===question.prompt)) continue;
-      (recentMock.has(question.prompt)?repeats:fresh).push({scene,question});
-      if(fresh.length===10/levels.length) break;
-    }
-    const selected=fresh.concat(repeats).slice(0,10/levels.length);
-    selected.forEach(({scene,question})=>{usedScenes.add(scene);usedPrompts.add(question.prompt);});
-    return selected.map(({question})=>question);
-  })));
-  if(questions.length!==config.count) return [];
-  recentMock=new Set(questions.map(q=>q.prompt));
-  try {sessionStorage.setItem(recentMockKey,JSON.stringify([...recentMock]));} catch {}
-  return questions;
+// A pair of targets per reading. Each target is a whole word in the indicated line.
+const passageTargets={
+ 'A1b154':['könyvet könyv 목적격 -t','ismerem ismersz [1] 정활용'],
+ 'A1b155':['szemesztert szemeszter 기간을 나타내는 목적격','előadásokra előadásoktól 복수 명사에 방향을 나타내는 -ra'],
+ 'A1b157':['barátja barátját [3] 소유 형태','magántanárnál magántanárnak 사람을 기준으로 한 장소 -nál'],
+ 'A1b161':['nyelvtanulásban nyelvtanulást 도움이 되는 분야를 나타내는 -ban','zenét zene 목적격 앞에서 e가 é로 길어짐'],
+ 'A1b164':['céget cég 연결 모음이 있는 목적격','szabadnapot szabadnapok kevés 뒤 단수 목적격'],
+ 'A1b166':['óvodába óvodát 목적지 -ba','cégnél céget 근무처 -nél'],
+ 'A1b170':['teknősöm teknősöket [1] 소유 접미사','háziállatom háziállatot 소유 부정문에서 소유물의 주격'],
+ 'A1b175':['ünnepli ünnepelnek [3] 정활용','barátokat barátok 복수 목적격'],
+ 'A1b178':['házban házat 거주 장소 -ban','emeleten emeletet 위치를 나타내는 -en'],
+ 'A1b180':['nappaliban nappalit 내부 위치 -ban','áll állsz [3] 현재 부정활용'],
+ 'A1b185':['bögréket bögrék 복수 목적격','mosógépbe mosógépet 안으로 향하는 -be'],
+ 'A1b187':['központja központját [3] 소유 형태','írom írok [1] 정활용'],
+ 'A1b188':['dolgozott dolgoztál [3] 과거 부정활용','kanapéra kanapét 이동의 도착점 -ra'],
+ 'A1b198':['barátomra barátomnak vár의 대상 -ra','neki őt 전화 상대를 나타내는 여격'],
+ 'A1b203':['közelben közelbe 위치를 나타내는 -ben','térig teret 도달 한계 -ig'],
+ 'A1b204':['nadrágot nadrág 목적격 -ot','tetszik tetszenek 단수 주어와 [3] 동사'],
+ 'A1w96':['öccse öccsét öcs의 불규칙 소유형','minket nekünk [11] 목적격 대명사'],
+ 'A1w101':['keltem keltél [1] 과거 동사','családomnak családomat 수혜자를 나타내는 -nak'],
+ 'A1w104':['lesznek lesz 복수 주어와 미래형 [33]','felhívlak felhívtok [1 → 2·22] 특수 어미'],
+ 'A1w110':['Péternek Pétert 소유자를 표시하는 여격','biciklije biciklijét 소유물의 주격'],
+ 'A2b13':['nyelvtanár nyelvtanárt 직업을 나타내는 명사 술어','Magyarországra Magyarországot 목적지 -ra'],
+ 'A2b15':['Mivel Mit foglalkozik의 보어 -vel','útra utat 출장 목적지 -ra'],
+ 'A2b16':['kertészkedem kertészkedém [1] -ik 동사 활용','esik esnek 단수 주어와 [3] 동사'],
+ 'A2b18':['Budapesten Budapestet 도시의 위치 -en','koncerteket koncertek 복수 목적격'],
+ 'A2b19':['Téged Neked [2] 목적격 대명사','engem nekem [1] 목적격 대명사'],
+ 'A2b21':['nagynéném nagynénémet [1] 소유 접미사','fiuk fiúkat [33] 소유자와 단수 소유물'],
+ 'A2b22':['élnek él 복수 주어와 [33] 동사','kertben kertet 내부 위치 -ben'],
+ 'A2b23':['háztartást háztartás 목적격 -t','dolgozik dolgoznak mindkét 뒤 단수 일치'],
+ 'A2b25':['vállú vállát 신체 특징을 나타내는 -ú','szemöldöke szemöldökét [3] 소유 형태'],
+ 'A2b26':['hajú haját 신체 특징을 나타내는 -ú','parókát paróka 목적격 앞에서 a가 á로 길어짐'],
+ 'A2b27':['szoknyás szoknyát 옷차림을 나타내는 -s','mellette mellettet [3] 인칭형 후치사'],
+ 'A2b29':['előtérben előteret 내부 위치 -ben','Zsolttal Zsoltot 동반 격어미의 자음 동화'],
+ 'A2b30':['szeme szemét 소유물의 주격','szemű szemet 신체 특징을 나타내는 -ű'],
+ 'A2w6':['bankban bankot 근무 장소 -ban','cégnél céget 소속 기업 -nél'],
+ 'A2w13':['Érzed Érzel 모음 탈락과 [2] 정활용','javaslom javaslok azt에 맞춘 [1] 정활용'],
+ 'A2w15':['szobrot szobor 모음 탈락형 목적격','tornyot torony 어간이 바뀌는 목적격'],
+ 'A2w16':['laknak lakik 복수 주어와 [33] 동사','testvéreim testvéreimet [1] 소유자와 복수 소유물'],
+ 'A2w18':['enyém engem [1] 소유대명사','Lizáé Lizát 소유 대상을 대신하는 -é'],
+ 'A2w19':['konferencián konferenciát részt vesz의 행사에 -n','barátommal barátomat találkozik의 상대에 -val/-vel'],
+ 'A2w22':['iskolában iskolát 근무 장소 -ban','németet német 목적격 -et']
+};
+const readingId=p=>p[0]+(isWorkbook(p)?'w':'b')+p[1];
+function readingQuestion(p,type,hard,variant){
+ const id=readingId(p);
+ let q;
+ if(type<2){
+   const n=hard?2:1;
+   const text=p[3].slice(variant,variant+n).join(' ');
+   const ko=p[4].slice(variant,variant+n).join(' ');
+   q=makeQuestion(p,mockSections[type][0],type?escape(ko):hu(text),null,[],type?text:ko);
+ }else{
+   const lines=passageTargets[id].map((spec,i)=>{
+     const [word,wrong,...rule]=spec.split(' ');
+     return {text:p[3][i],ko:p[4][i],word,wrong,rule:rule.join(' ')};
+   });
+   const picked=hard?lines:[lines[variant]];
+   const sentence=picked.map(x=>x.text).join(' ');
+   const label=mockSections[type][0];
+   if(type===2){
+     const marked=picked.map(x=>x.text.replace(x.word,'[ '+x.word+' ]')).join(' ');
+     const answer=picked.map(x=>x.rule).join(' / ');
+     const alternatives=['[22] 현재 정활용','동작의 출발점 -ból/-ből','[11] 미래형'];
+     const options=[answer,...alternatives.map((rule,i)=>hard?i===0?lines[1].rule+' / '+lines[0].rule:i===1?rule+' / '+lines[1].rule:lines[0].rule+' / '+rule:rule)];
+     q=makeQuestion(p,label,hu(marked)+(hard?' 표시된 두 형태를 순서대로 설명한 것은?':' 표시된 형태의 기능은?'),answer,options,sentence);
+   }else if(type===3){
+     const x=lines[variant];
+     const tokens=sentence.split(' ');
+     const idx=tokens.findIndex(t=>t.replace(/[.,!?]/g,'')===x.word);
+     tokens[idx]=tokens[idx].replace(x.word,x.wrong);
+     const options=tokens.map((t,i)=>(i+1)+'. '+t);
+     q=makeErrorQuestion(Object.assign([...p.slice(0,2),tokens.join('|'),options[idx],sentence],{source:p.source}));
+     q.options=options;
+   }else{
+     const blanks=picked.map(x=>x.word);
+     const prompt=picked.map(x=>x.text.replace(x.word,'___')).join(' ');
+     q={...makeQuestion(p,label,hu(prompt)+'<br><small>'+escape(picked.map(x=>x.ko).join(' '))+'</small>',blanks.join(' / '),[],sentence),blanks};
+   }
+ }
+ return {...q,reading:id,readingTitle:p[2]};
 }
+function mockPlan(config,level){
+ const sections=config.count/10;
+ if(config.level==='workbook'){
+   const total=level==='A1'?4:7;
+   return shuffled(Array.from({length:sections},(_,i)=>Math.floor(total/sections)+Number(i<total%sections)));
+ }
+ if(config.level!=='all')return (sections===3?[7,7,6]:sections===4?[5,5,5,5]:[4,4,4,4,4]);
+ return sections===3?[5,5,4]:sections===4?[5,5,4,4]:[4,4,4,4,4];
+}
+function mockUnit(p){
+ if(isWorkbook(p))return p[0]+' 문법';
+ if(p[0]==='A1')return p[1]<165?'7장':p[1]<191?'8장':'부록';
+ return p[1]<16?'소개':p[1]<20?'관심사':p[1]<25?'가족':'외모';
+}
+function generateMockExam(config){
+ const workbook=config.level==='workbook', hard=config.difficulty==='hard';
+ const levels=workbook||config.level==='all'?['A1','A2']:[config.level];
+ const scenes=mockScenes(), usedScenes=new Set(), usedPrompts=new Set();
+ const sections=Array.from({length:config.count/10},()=>[]);
+ const storage='magyarok-distribution-v1/'+config.level+'/'+config.difficulty;
+ let history={};
+ try{history=JSON.parse(localStorage.getItem(storage))||{};}catch{}
+ const count=k=>history[k]||0;
+ const record=k=>history[k]=count(k)+1;
+ for(const level of levels){
+   const plan=mockPlan(config,level);
+   const pool=passages.filter(p=>p[0]===level&&(!workbook||isWorkbook(p)));
+   const unitSizes={},unitUses={},sceneUses={};
+   for(const p of pool){
+     const u=mockUnit(p);
+     unitSizes[u]=(unitSizes[u]||0)+1;
+     unitUses[u]=0;
+   }
+   const deck=[];
+   while(pool.length&&deck.length<plan.reduce((a,b)=>a+b,0)){
+     const score=p=>Number(unitUses[mockUnit(p)]>0)*10000+count(readingId(p))*100+(unitUses[mockUnit(p)]+0.5)/unitSizes[mockUnit(p)];
+     const p=shuffled(pool).sort((a,b)=>score(a)-score(b))[0];
+     pool.splice(pool.indexOf(p),1);
+     deck.push(p);
+     unitUses[mockUnit(p)]++;
+     record(readingId(p));
+   }
+   const slots=shuffled(plan.flatMap((n,type)=>Array(n).fill(type)));
+   for(const type of slots){
+     const weight=p=>count(readingId(p)+'/'+type)+Number(history['last/'+readingId(p)]===type)*0.5;
+     const p=shuffled(deck).sort((a,b)=>weight(a)-weight(b))[0];
+     deck.splice(deck.indexOf(p),1);
+     const id=readingId(p)+'/'+type;
+     const variants=type<2&&!hard?[0,1,2]:[0,1];
+     const choices=shuffled(variants).map(i=>({i,q:readingQuestion(p,type,hard,i)}));
+     const cost=x=>Number(recentMock.has(x.q.prompt))*100+count(id+'/'+x.i)+Number(history['line/'+readingId(p)]===x.i)*0.5;
+     const chosen=choices.filter(x=>!usedPrompts.has(x.q.prompt)).sort((a,b)=>cost(a)-cost(b))[0];
+     if(!chosen)continue;
+     history['line/'+readingId(p)]=chosen.i;history['last/'+readingId(p)]=type;record(id);record(id+'/'+chosen.i);
+     usedPrompts.add(chosen.q.prompt);
+     sections[type].push(chosen.q);
+   }
+   for(const [type,section] of sections.entries()){
+     const size=10/levels.length;
+     const available=shuffled(scenes.filter(s=>s.level===level&&!usedScenes.has(s))).map(s=>({
+       s,q:generatedMockQuestion(s,type,workbook,hard),group:'scene/'+level+'/'+(workbook?s.workbook:s.main)
+     }));
+     while(section.filter(q=>q.level===level).length<size){
+       const cost=x=>Number(recentMock.has(x.q.prompt))*1000+(sceneUses[x.group]||0)*100+count(x.group);
+       const best=available.filter(x=>!usedPrompts.has(x.q.prompt)).reduce((a,b)=>!a||cost(b)<cost(a)?b:a,null);
+       if(!best)return [];
+       usedScenes.add(best.s);usedPrompts.add(best.q.prompt);
+       sceneUses[best.group]=(sceneUses[best.group]||0)+1;
+       record(best.group);
+       section.push(best.q);
+     }
+   }
+ }
+ const questions=sections.flatMap(shuffled);
+ recentMock=new Set(questions.map(q=>q.prompt));
+ try{localStorage.setItem(storage,JSON.stringify(history));}catch{}
+ try{sessionStorage.setItem(recentMockKey,JSON.stringify([...recentMock]));}catch{}
+ return questions;
+}
+
 function poolFor(mode,config,draw=false) {
   if(mode==='exam') {
     const words=config.count==='all'||config.level==='core'?fullVocabularyPools[config.level]:config.level==='all'?uniqueBank:bank.filter(q=>q.level===config.level);
@@ -734,6 +859,7 @@ function examSettings() {
   const scopeOptions=[['all','A1 154쪽~끝 · A2 ~30쪽'],...levelOptions.slice(1)];
   if(!mock) scopeOptions[0][1]='A1·A2 주교재 및 문법교재';
   if(!mock) scopeOptions.push(['core','어휘 노트 · 시험 핵심 '+focusNotes.length+'개']);
+  if(mock) scopeOptions[0][1]='A1·A2 전체 · 주교재 및 문법교재';
   if(mock) scopeOptions.push(['workbook',workbookMockLabel]);
   const setup='<div class="'+(mock?'mock-form':'inset')+'">'+
     '<div class="setting-row"><label class="tag" for="exam-level">출제 범위</label><select id="exam-level" data-exam="level">'+asOptions(scopeOptions,config.level)+'</select></div>'+
@@ -745,7 +871,7 @@ function examSettings() {
   if(mock) {
     const tabBar='<div class="mock-tabs" aria-label="모의고사 보기">'+[0,1].map(i=>button(i?'시험 기록':'시험 준비','exam-tab','','data-value="'+i+'" aria-pressed="'+(i===tab)+'"')).join('')+'</div>';
     const history=panel(icon('file')+' '+(tab===1?'시험 기록':'최근 시험 기록'),examHistory(mode),'mock-history');
-    return tabBar+'<div class="stack">'+(tab===1?history:panel(icon('settings')+' 시험 설정',setup,'mock-settings')+summary+panel('문항 구성',mockSections.slice(0,count/10).map(([label],i)=>row((i*10+1)+'~'+((i+1)*10)+'번 · '+label)).join(''),'mock-outline')+history)+'</div>';
+    return tabBar+'<div class="stack">'+(tab===1?history:panel(icon('settings')+' 시험 설정',setup,'mock-settings')+summary+panel('문항 구성',row('서로 다른 지문 '+(config.level==='all'?({30:28,40:36,50:40})[count]:config.level==='workbook'?11:20)+'개와 무작위 조합 문장을 출제합니다.')+mockSections.slice(0,count/10).map(([label],i)=>row((i*10+1)+'~'+((i+1)*10)+'번 · '+label)).join(''),'mock-outline')+history)+'</div>';
   }
   const sample=preview?'<div class="inset"><p>'+preview.prompt+'</p><p class="metadata">한국어 뜻을 직접 입력하세요. 등록된 동의어도 정답으로 인정됩니다.</p></div>':row('출제할 어휘가 없습니다.');
   const fullNote=config.count==='all'&&config.level==='core'?row('핵심 어휘 '+focusNotes.length+'개를 한 번씩 출제합니다.'):config.count==='all'?'<p>전체는 선택한 레벨의 교재 어휘를 기본형 기준으로 한 번씩 출제합니다. 검토용 뜻이 붙은 문항은 답을 적고 제출 후 직접 확인할 수 있습니다.</p>':'';
@@ -764,7 +890,7 @@ function examScreen() {
         '<p><strong>내 답:</strong> '+escape(answered?displayed:'미응답')+'</p>'+
         '<p><strong>'+(q.answer===null?(screen==='exam'?'참고 뜻':'예시 답안'):'정답')+':</strong> '+escape(q.answer??q.example)+'</p>'+
         (q.accepted?.length>1?'<p class="metadata">인정 답안 · '+escape(q.accepted.slice(1).join(' · '))+'</p>':'')+
-        (q.answer!==null&&q.example?'<p class="metadata">'+escape(q.example)+'</p>':'')+'<div class="metadata">'+escape(ref(Object.assign([q.level,q.page],{source:q.source})))+'</div></li>';
+        (q.answer!==null&&q.example?'<p class="metadata">'+escape(q.example)+'</p>':'')+'<div class="metadata">'+escape(ref(Object.assign([q.level,q.page],{source:q.source})))+(q.readingTitle?' · '+escape(q.readingTitle):'')+'</div></li>';
     }).join('');
     return '<div class="stack">'+panel('시험 결과','<strong>'+(screen==='exam'?'주관식 ':'자동 채점 ')+result.correct+' / '+result.scored+'</strong>'+(result.manual?'<p>'+(screen==='exam'?'자기 점검 ':'서술형 ')+result.manual+'문항은 아래 참고 답안과 비교해 보세요.</p>':'<p>아래에서 문항별 정답을 확인할 수 있습니다.</p>')+btn('시험 설정으로','reset-exam'))+
     '<ol class="stack">'+feedback+'</ol></div>';
