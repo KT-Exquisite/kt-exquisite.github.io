@@ -273,7 +273,8 @@ function render() {
   nav.innerHTML=Object.entries(routes).filter(([k])=>k!=='sources').map(([k,[name,ic]])=>'<a href="#'+k+'" '+(screen===k?'class="active" aria-current="page"':'')+'>'+icon(ic)+' '+name+'</a>').join('');
   document.querySelector('#crumb').textContent=title;
   const markup={home:homeScreen,vocab:()=>note('vocab'),grammar:()=>note('grammar'),reading:readingScreen,writing:writingScreen,exam:examScreen,mock:examScreen,sources:sourceScreen}[screen]();
-  root.innerHTML='<div class="page-title"><h1>'+icon(glyph)+' '+title+'</h1>'+(screen==='grammar'?'':'<span class="scope"><b>범위</b>'+rangeText+'</span>')+'</div>'+markup;
+  const shownRange=screen==='mock'&&examStates.mock.config.level==='workbook'?workbookMockLabel:rangeText;
+  root.innerHTML='<div class="page-title"><h1>'+icon(glyph)+' '+title+'</h1>'+(screen==='grammar'?'':'<span class="scope"><b>범위</b>'+shownRange+'</span>')+'</div>'+markup;
 }
 function route() {
   const routeId=location.hash.slice(1);
