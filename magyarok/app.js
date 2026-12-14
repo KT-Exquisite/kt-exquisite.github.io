@@ -60,7 +60,13 @@ const shuffled = array => {
   for (let i=copy.length-1;i>0;i--) {const j=Math.floor(Math.random()*(i+1)); [copy[i],copy[j]]=[copy[j],copy[i]];}
   return copy;
 };
-const makeQuestion = (item,type,prompt,answer,options=[],example='') => ({level:item[0],page:item[1],type,prompt,answer,options,example});
+const makeQuestion = (item,type,prompt,answer,options=[],example='') => ({level:item[0],page:item[1],source:item.source,type,prompt,answer,options,example});
+function makeErrorQuestion(item) {
+  const segments=item[2].split('|');
+  const prompt='문법적으로 틀린 부분을 고르세요.<br><span class="error-sentence">'+segments.map((part,i)=>
+    '<span><b>'+(i+1)+'</b> '+escape(part)+'</span>').join(' ')+'</span>';
+  return makeQuestion(item,'틀린 곳 찾기',prompt,item[3],segments,item[4]);
+}
 const bank = [
   ...vocabulary.map(item=>{
     const alternatives = vocabulary.filter(entry=>entry[0]===item[0] && entry[3]!==item[3]);
@@ -75,21 +81,31 @@ const mockSections = [
   ['한→헝 문장번역', writing.filter(item=>item[7]==='hu').map(item=>
     makeQuestion(item,'한→헝 문장번역',escape(item[3]),null,[],item[5]))],
   ['문법문제', grammarItems.map(item=>makeQuestion(item,'문법문제',escape(item[2]),item[3],item.slice(3)))],
-  ['틀린 곳 찾기', errorItems.map(item=>{
-    const segments=item[2].split('|');
-    const prompt='문법적으로 틀린 부분을 고르세요.<br><span class="error-sentence">'+segments.map((part,i)=>
-      '<span><b>'+(i+1)+'</b> '+escape(part)+'</span>').join(' ')+'</span>';
-    return makeQuestion(item,'틀린 곳 찾기',prompt,item[3],segments,item[4]);
-  })],
+  ['틀린 곳 찾기', errorItems.map(makeErrorQuestion)],
   ['빈칸 채우기', drills.map(item=>makeQuestion(item,'빈칸 채우기',hu(item[2]),item[3],item.slice(3)))],
 ];
+const workbookMockLabel='문법교재 · A1·A2';
+const workbookSections=mockSections.map(([label])=>[label,[]]);
+for(const [level,page,toKorean,toHungarian,rule,error,gap] of workbookMock) {
+  const source=Object.assign([level,page],{source:'workbook'});
+  const questions=[
+    makeQuestion(source,'헝→한 문장번역',hu(toKorean[0]),null,[],toKorean[1]),
+    makeQuestion(source,'한→헝 문장번역',escape(toHungarian[1]),null,[],toHungarian[0]),
+    makeQuestion(source,'문법문제',escape(rule[0]),rule[1],rule.slice(1)),
+    makeErrorQuestion(Object.assign([...source,...error],{source:source.source})),
+    makeQuestion(source,'빈칸 채우기',hu(gap[0]),gap[1],gap.slice(1)),
+  ];
+  questions.forEach((question,i)=>workbookSections[i][1].push(question));
+}
 function poolFor(mode,config,draw=false) {
   if(mode==='exam') {
     const words=bank.filter(q=>config.level==='all'||q.level===config.level);
     return draw&&config.random?shuffled(words):words;
   }
-  return mockSections.flatMap(([,questions])=>{
-    const levels=config.level==='all'?['A1','A2']:[config.level];
+  const workbook=config.level==='workbook';
+  const sections=workbook?workbookSections:mockSections;
+  const levels=workbook||config.level==='all'?['A1','A2']:[config.level];
+  return sections.flatMap(([,questions])=>{
     const selected=levels.flatMap(level=>{
       const candidates=questions.filter(q=>q.level===level);
       return (draw?shuffled(candidates):candidates).slice(0,10/levels.length);
@@ -209,6 +225,7 @@ function examSettings() {
   const counts=examCounts[mode];
   const count=examCount(config,eligible.length);
   const scopeOptions=[['all','A1 154쪽~끝 · A2 ~30쪽'],...levelOptions.slice(1)];
+  if(mock) scopeOptions.push(['workbook',workbookMockLabel]);
   const setup='<div class="'+(mock?'mock-form':'inset')+'">'+
     '<div class="setting-row"><label class="tag" for="exam-level">출제 범위</label><select id="exam-level" data-exam="level">'+asOptions(scopeOptions,config.level)+'</select></div>'+
     '<div class="setting-row"><span class="tag">문항 수</span><div class="choices exam-counts'+(mock?'':' vocab-counts')+'">'+counts.map(x=>'<label><input type="radio" name="number" data-exam="count" value="'+x+'" '+(config.count===x?'checked':'')+((x==='all'?!eligible.length:x>eligible.length)?' disabled':'')+'><span>'+(x==='all'?'전체':x+'문항')+'</span></label>').join('')+'</div></div>'+
@@ -232,7 +249,7 @@ function examScreen() {
       return '<li class="inset '+(q.answer===null?'':response===q.answer?'correct':'wrong')+'"><span class="tag">'+status+'</span><p>'+q.prompt+'</p>'+
         '<p><strong>내 답:</strong> '+escape(response||'미응답')+'</p>'+
         '<p><strong>'+(q.answer===null?'예시 답안':'정답')+':</strong> '+escape(q.answer??q.example)+'</p>'+
-        (q.answer!==null&&q.example?'<p class="metadata">'+escape(q.example)+'</p>':'')+'<div class="metadata">'+ref([q.level,q.page])+'</div></li>';
+        (q.answer!==null&&q.example?'<p class="metadata">'+escape(q.example)+'</p>':'')+'<div class="metadata">'+escape(ref(Object.assign([q.level,q.page],{source:q.source})))+'</div></li>';
     }).join('');
     return '<div class="stack">'+panel('시험 결과','<strong>객관식 '+result.correct+' / '+result.scored+'</strong>'+(result.manual?'<p>서술형 '+result.manual+'문항은 아래 예시와 비교해 직접 점검하세요.</p>':'<p>아래에서 문항별 정답을 확인할 수 있습니다.</p>')+btn('시험 설정으로','reset-exam'))+
     '<ol class="stack">'+feedback+'</ol></div>';
@@ -291,7 +308,8 @@ function markExam(mode=screen) {
   const scored=questions.filter(q=>q.answer!==null).length;
   const correct=questions.reduce((n,q,i)=>n+Number(q.answer!==null&&q.answer===answers[i]),0);
   state.result={questions,answers,correct,scored,manual:questions.length-scored};
-  progress.history.unshift({mode,date:new Intl.DateTimeFormat('ko-KR').format(new Date()),level:state.config.level==='all'?'A1·A2':state.config.level,total:questions.length,correct,scored,manual:state.result.manual});
+  const scope=state.config.level;
+  progress.history.unshift({mode,date:new Intl.DateTimeFormat('ko-KR').format(new Date()),level:scope==='workbook'?workbookMockLabel:scope==='all'?'A1·A2':scope,total:questions.length,correct,scored,manual:state.result.manual});
   save();
   state.attempt=null;
   if(screen===mode) {render();window.scrollTo(0,0);}
