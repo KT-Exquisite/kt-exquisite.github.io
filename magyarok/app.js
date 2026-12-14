@@ -67,26 +67,107 @@ function makeErrorQuestion(item) {
     '<span><b>'+(i+1)+'</b> '+escape(part)+'</span>').join(' ')+'</span>';
   return makeQuestion(item,'틀린 곳 찾기',prompt,item[3],segments,item[4]);
 }
-const bank = [
-  ...vocabulary.map(item=>{
-    const alternatives = vocabulary.filter(entry=>entry[0]===item[0] && entry[3]!==item[3]);
-    const first = alternatives.findIndex(x=>x[1]>=item[1]);
-    const distractors = Array.from({length:3},(_,i)=>alternatives[(Math.max(0,first)+i*5)%alternatives.length][3]);
-    return makeQuestion(item,'어휘',hu(item[2])+'의 뜻은?',item[3], [item[3],...distractors],item[5]);
-  })
+const wordAnswerAliases = {
+  szakdolgozat:['졸업논문','학위논문'],
+  ösztöndíj:['학업 장려금','장학 지원금'],
+  hiányzik:['보고 싶다','그리워하다','모자라다','결여되다','빠져 있다','없어서 아쉽다'],
+  kiejtés:['소리 내는 법','발음법'],
+  nyelvóra:['어학 수업','외국어 수업','언어 강의'],
+  előadás:['발표','강연','공연 무대'],
+  kistestvér:['나이 어린 동생','어린 남동생이나 여동생'],
+  szigorú:['엄격하다','엄하다','엄한'],
+  nagynéni:['이모','고모','숙모','외숙모','큰어머니','작은어머니'],
+  háziállat:['애완동물','가축','집에서 기르는 동물'],
+  születésnap:['탄생일','생신'],
+  meghív:['초청하다','초대','초청'],
+  ajándékoz:['선물을 주다','선물로 주다','증정하다'],
+  földszint:['지상 1층','지상 일층','일층'],
+  kamra:['식료품 창고','식품 저장고','식품 저장실','식료품을 보관하는 곳'],
+  komód:['서랍이 달린 장','서랍형 수납장'],
+  mellett:['옆','옆에','곁','곁에','가까이에','바로 옆에'],
+  'rendet rak':['정돈하다','정리 정돈하다','정리를 하다','어지러운 것을 치우다'],
+  albérlet:['셋방','임대 아파트','임대 숙소','임대방','빌린 집','세 들어 사는 집'],
+  mosogat:['설거지','설거지를 하다','그릇을 씻다','접시를 닦다'],
+  'rejtvényt fejt':['수수께끼를 풀다','퀴즈를 풀다','퍼즐 풀기'],
+  lefekszik:['잠자리에 들어가다','자리에 눕다','자러 가다'],
+  ismerkedik:['서로 알게 되다','서로 알아가다','인사를 나누며 서로 알아가다','처음 만나 서로를 알아가다'],
+  villamosmérnök:['전기 엔지니어','전기 기술자','전기공학 기술자','전기공학자'],
+  szakfolyóirat:['학술지','전문지','전문 저널','전문 분야 정기간행물'],
+  'üzleti út':['업무 출장','사업 출장','업무상 여행'],
+  foglalkozik:['다루다','종사하다','관여하다','관련 일을 하다'],
+  'részt vesz':['참가하다','참석하다','참여','참가','참석'],
+  érdekel:['관심을 끌다','흥미를 끌다','흥미를 유발하다','관심을 불러일으키다','관심이 있다','흥미가 있다','흥미를 일으키다'],
+  történelem:['역사학','지나온 역사'],
+  ismerős:['지인','면식 있는 사람','아는 이','낯익은','낯익다','익숙한'],
+  sógornő:['형수','형수님','제수','제수씨','형제의 아내','시누이','처형','처제','배우자의 여자 형제','동서'],
+  szülő:['부모님','어버이'],
+  'gyereket nevel':['아이를 기르다','자녀를 키우다','자녀를 기르다','자녀를 양육하다','아이를 양육하다'],
+  szemöldök:['눈썹 털'],
+  göndör:['곱슬한','곱슬인','곱슬곱슬하다','곱슬머리의','곱슬'],
+  öltöny:['양복','신사복','남성 정장','슈트','수트'],
+  előtér:['앞쪽','전경부','앞부분','앞쪽 공간','현관 홀','로비'],
+  szemszín:['눈동자 색','눈동자 색깔','눈 색','눈의 색','홍채 색'],
+};
+const equivalentGlosses = [
+  ['집','가옥','주택'],['가방','백'],['기차','열차'],['자동차','승용차','차량'],
+  ['영화','영화 작품'],['도시','도회지'],['대학교','대학'],
+  ['교사','선생님','교원'],['친구','벗'],['아이','어린이','아동'],
+  ['아버지','아빠','부친'],['어머니','엄마','모친'],['할머니','조모'],['할아버지','조부'],
+  ['소녀','여자아이'],['소년','남자아이'],['남자','남성'],['여자','여성'],
+  ['사과','사과 열매'],['가게','상점','점포'],['우체국','우편국'],['사전','어휘 사전'],
+  ['정원','뜰'],['침실','잠자는 방'],['현관','출입구'],['욕실','목욕실','목욕탕'],
+  ['가구','집기'],['탁자','테이블'],['의자','걸상'],['전등','램프','등'],['냉장고','냉장 장치'],
+  ['고양이','냥이'],['개','강아지'],['말','말 (동물)'],['채소','야채'],['감자','포테이토'],
+  ['가장 좋아하는 것','최애'],['가끔','때때로','이따금'],['약','대략','가량'],
+  ['항상','늘','언제나'],['즉시','곧바로','바로'],['함께','같이'],['조용히','고요히'],
+  ['기억하다','기억이 나다'],['휴식하다','쉬다'],['출발하다','떠나다','출발'],['도착하다','도착'],
+  ['배우다','학습하다'],['가르치다','지도하다'],['공부하다','학습하다'],['일하다','근무하다'],
+  ['말하다','이야기하다'],['대화하다','이야기를 나누다'],
+  ['만들다','제작하다'],['골라내다','고르다','선택하다'],['구매하다','사다','구입하다'],
+  ['씻다','세척하다'],['깨끗이 하다','깨끗하게 하다','청소하다'],['찾다','찾아보다'],
+  ['축하하다','축하'],['요청하다','부탁하다','청하다'],['전화하다','전화를 걸다'],
+  ['알다','알고 있다'],['기다리다','대기하다'],['입다','착용하다'],['착용','입기'],
+  ['예쁜','아름다운','곱다','예쁘다','아름답다'],['큰','크다'],['작은','작다'],
+  ['좋은','좋다'],['나쁜','나쁘다'],['새롭다','새로운'],['빠르다','빠른'],
+  ['느리다','느린'],['어렵다','어려운'],['쉽다','쉬운'],['재미있다','재미있는','흥미롭다','흥미로운'],
+  ['피곤하다','피곤한','피로하다'],['행복하다','행복한'],['슬프다','슬픈'],
+  ['정확하다','정확한'],['강하다','강한','세다'],['길다','긴'],['짧다','짧은'],
 ];
-const courseMeanings=[...new Set(courseVocabulary.filter(row=>row[2]).map(row=>row[1]))];
+const answerParts = text => text.split(/[,;\/／·，、\n]+/).map(s=>s.trim()).filter(Boolean);
+const normalizeWordAnswer = text => text.normalize('NFKC').toLowerCase()
+  .replace(/[\s~～.,!?。！？“”‘’"'()（）]/gu,'');
+const glossAliases = new Map();
+for(const group of equivalentGlosses) {
+  for(const gloss of group) {
+    const key=normalizeWordAnswer(gloss);
+    glossAliases.set(key,[...(glossAliases.get(key)??[]),...group]);
+  }
+}
+function makeWordQuestion(item,word,meaning,graded,example='') {
+  const question=makeQuestion(item,'어휘',hu(word)+'의 뜻은?',graded?meaning:null,[],graded?example:meaning);
+  if(!graded) return question;
+  const meanings=answerParts(meaning).map(s=>s.replace(/\s+등$/u,''));
+  const aliases=Object.hasOwn(wordAnswerAliases,word)?wordAnswerAliases[word]:[];
+  question.accepted=[...new Set([meaning,...meanings,...aliases,...meanings.flatMap(gloss=>glossAliases.get(normalizeWordAnswer(gloss))??[])])];
+  question.acceptedKeys=new Set(question.accepted.map(normalizeWordAnswer).filter(Boolean));
+  return question;
+}
+function isExamAnswerCorrect(question,response='') {
+  if(question.answer===null) return false;
+  if(!question.acceptedKeys) return response===question.answer;
+  const keys=question.acceptedKeys;
+  if(keys.has(normalizeWordAnswer(response))) return true;
+  const parts=answerParts(response);
+  return parts.length>0&&parts.every(part=>keys.has(normalizeWordAnswer(part)));
+}
+const bank=vocabulary.map(item=>makeWordQuestion(item,item[2],item[3],true,item[5]));
 function fullVocabularyPool(level) {
   return courseVocabulary.flatMap(([word,meaning,graded,a1,a2])=>{
     const entry=level==='A1'?a1:level==='A2'?a2:a1??a2;
     if(!entry) return [];
     const [bookLevel,page,source]=entry;
     const item=Object.assign([bookLevel,page],{source});
-    const prompt=hu(word)+'의 뜻은?';
-    if(!graded) return [makeQuestion(item,'어휘',prompt,null,[],meaning)];
-    const alternatives=courseMeanings.filter(choice=>choice!==meaning);
-    const start=word.length % alternatives.length;
-    return [makeQuestion(item,'어휘',prompt,meaning,[meaning,...alternatives.slice(start,start+3)])];
+    return [makeWordQuestion(item,word,meaning,graded)];
   });
 }
 const fullVocabularyPools=Object.fromEntries(['all','A1','A2'].map(level=>[level,fullVocabularyPool(level)]));
@@ -235,7 +316,7 @@ function homeScreen() {
 }
 function examHistory(mode) {
   const entries=progress.history.filter(h=>h.mode===mode || (mode==='mock'&&!h.mode));
-  return entries.map(h=>row((h.mode?'':'이전 모의시험 · ')+h.date+' · '+h.level+(mode==='mock'?' · '+(difficultyLabels[h.difficulty]??difficultyLabels.normal):'')+' · '+h.total+'문항 · 객관식 '+h.correct+'/'+h.scored+(h.manual?' · 서술형 '+h.manual+'문항':''))).join('')
+  return entries.map(h=>row((h.mode?'':'이전 모의시험 · ')+h.date+' · '+h.level+(mode==='mock'?' · '+(difficultyLabels[h.difficulty]??difficultyLabels.normal):'')+' · '+h.total+'문항 · '+(h.written?'주관식 ':'객관식 ')+h.correct+'/'+h.scored+(h.manual?' · '+(h.written?'자기 점검 ':'서술형 ')+h.manual+'문항':''))).join('')
     || '<p class="exam-empty">아직 응시한 시험이 없어요.</p>';
 }
 function examSettings() {
@@ -243,7 +324,7 @@ function examSettings() {
   const mock=mode==='mock';
   const {config,tab}=examStates[mode];
   const eligible=poolFor(mode,config);
-  const preview=eligible.find(q=>q.options.length);
+  const preview=eligible[0];
   const counts=examCounts[mode];
   const count=examCount(config,eligible.length);
   const presetLimit=mock?eligible.length:poolFor(mode,{...config,count:10}).length;
@@ -262,7 +343,7 @@ function examSettings() {
     const history=panel(icon('file')+' '+(tab===1?'시험 기록':'최근 시험 기록'),examHistory(mode),'mock-history');
     return tabBar+'<div class="stack">'+(tab===1?history:panel(icon('settings')+' 시험 설정',setup,'mock-settings')+summary+panel('문항 구성',mockSections.slice(0,count/10).map(([label],i)=>row((i*10+1)+'~'+((i+1)*10)+'번 · '+label)).join(''),'mock-outline')+history)+'</div>';
   }
-  const sample=preview?'<div class="inset"><p>'+preview.prompt+'</p>'+preview.options.map((o,i)=>'<div class="row"><span class="num">'+String.fromCharCode(65+i)+'</span>'+escape(o)+'</div>').join('')+'</div>':row('출제할 어휘가 없습니다.');
+  const sample=preview?'<div class="inset"><p>'+preview.prompt+'</p><p class="metadata">한국어 뜻을 직접 입력하세요. 등록된 동의어도 정답으로 인정됩니다.</p></div>':row('출제할 어휘가 없습니다.');
   const fullNote=config.count==='all'?'<p>전체는 선택한 레벨의 교재 어휘를 기본형 기준으로 한 번씩 출제합니다. 검토용 뜻이 붙은 문항은 답을 적고 제출 후 직접 확인할 수 있습니다.</p>':'';
   return '<div class="stack"><div class="columns">'+panel(icon('settings')+' 시험 설정',setup+fullNote)+panel(icon('book')+' 시험 미리보기',sample)+'</div>'+summary+panel(icon('file')+' 최근 시험 기록',examHistory(mode))+'</div>';
 }
@@ -271,13 +352,15 @@ function examScreen() {
   if(result) {
     const feedback=result.questions.map((q,i)=>{
       const response=result.answers[i]??'';
-      const status=q.answer===null?'자기 점검':response===q.answer?'정답':response?'오답':'미응답';
-      return '<li class="inset '+(q.answer===null?'':response===q.answer?'correct':'wrong')+'"><span class="tag">'+status+'</span><p>'+q.prompt+'</p>'+
+      const correct=isExamAnswerCorrect(q,response);
+      const status=q.answer===null?'자기 점검':correct?'정답':response.trim()?'오답':'미응답';
+      return '<li class="inset '+(q.answer===null?'':correct?'correct':'wrong')+'"><span class="tag">'+status+'</span><p>'+q.prompt+'</p>'+
         '<p><strong>내 답:</strong> '+escape(response||'미응답')+'</p>'+
         '<p><strong>'+(q.answer===null?(screen==='exam'?'참고 뜻':'예시 답안'):'정답')+':</strong> '+escape(q.answer??q.example)+'</p>'+
+        (q.accepted?.length>1?'<p class="metadata">인정 답안 · '+escape(q.accepted.slice(1).join(' · '))+'</p>':'')+
         (q.answer!==null&&q.example?'<p class="metadata">'+escape(q.example)+'</p>':'')+'<div class="metadata">'+escape(ref(Object.assign([q.level,q.page],{source:q.source})))+'</div></li>';
     }).join('');
-    return '<div class="stack">'+panel('시험 결과','<strong>객관식 '+result.correct+' / '+result.scored+'</strong>'+(result.manual?'<p>서술형 '+result.manual+'문항은 아래 예시와 비교해 직접 점검하세요.</p>':'<p>아래에서 문항별 정답을 확인할 수 있습니다.</p>')+btn('시험 설정으로','reset-exam'))+
+    return '<div class="stack">'+panel('시험 결과','<strong>'+(screen==='exam'?'주관식 ':'객관식 ')+result.correct+' / '+result.scored+'</strong>'+(result.manual?'<p>'+(screen==='exam'?'자기 점검 ':'서술형 ')+result.manual+'문항은 아래 참고 답안과 비교해 보세요.</p>':'<p>아래에서 문항별 정답을 확인할 수 있습니다.</p>')+btn('시험 설정으로','reset-exam'))+
     '<ol class="stack">'+feedback+'</ol></div>';
   }
   if(!exam) return examSettings();
@@ -333,10 +416,10 @@ function markExam(mode=screen) {
   clearInterval(exam.timer);
   const {questions,answers}=exam;
   const scored=questions.filter(q=>q.answer!==null).length;
-  const correct=questions.reduce((n,q,i)=>n+Number(q.answer!==null&&q.answer===answers[i]),0);
+  const correct=questions.reduce((n,q,i)=>n+Number(isExamAnswerCorrect(q,answers[i])),0);
   state.result={questions,answers,correct,scored,manual:questions.length-scored};
   const scope=state.config.level;
-  progress.history.unshift({mode,date:new Intl.DateTimeFormat('ko-KR').format(new Date()),level:scope==='workbook'?workbookMockLabel:scope==='all'?'A1·A2':scope,difficulty:exam.difficulty,total:questions.length,correct,scored,manual:state.result.manual});
+  progress.history.unshift({mode,date:new Intl.DateTimeFormat('ko-KR').format(new Date()),level:scope==='workbook'?workbookMockLabel:scope==='all'?'A1·A2':scope,difficulty:exam.difficulty,written:mode==='exam',total:questions.length,correct,scored,manual:state.result.manual});
   save();
   state.attempt=null;
   if(screen===mode) {render();window.scrollTo(0,0);}
@@ -347,10 +430,7 @@ function beginExam() {
   const pool=poolFor(mode,config,true);
   const chosen=pool.slice(0,examCount(config,pool.length));
   if(!chosen.length) return;
-  const questions=chosen.map((q,i)=>{
-    const offset=i % Math.max(q.options.length,1);
-    return {...q,options:q.type==='틀린 곳 찾기'?q.options:mode==='mock'||config.random?shuffled(q.options):[...q.options.slice(offset),...q.options.slice(0,offset)]};
-  });
+  const questions=mode==='mock'?chosen.map(q=>q.type==='틀린 곳 찾기'?q:{...q,options:shuffled(q.options)}):chosen;
   const exam={questions,index:0,answers:[],difficulty:config.difficulty,deadline:config.minutes?Date.now()+config.minutes*60000:0};
   state.attempt=exam;
   if(exam.deadline) exam.timer=setInterval(()=>{
