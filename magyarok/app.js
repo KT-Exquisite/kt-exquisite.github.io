@@ -75,6 +75,21 @@ const bank = [
     return makeQuestion(item,'어휘',hu(item[2])+'의 뜻은?',item[3], [item[3],...distractors],item[5]);
   })
 ];
+const courseMeanings=[...new Set(courseVocabulary.filter(row=>row[2]).map(row=>row[1]))];
+function fullVocabularyPool(level) {
+  return courseVocabulary.flatMap(([word,meaning,graded,a1,a2])=>{
+    const entry=level==='A1'?a1:level==='A2'?a2:a1??a2;
+    if(!entry) return [];
+    const [bookLevel,page,source]=entry;
+    const item=Object.assign([bookLevel,page],{source});
+    const prompt=hu(word)+'의 뜻은?';
+    if(!graded) return [makeQuestion(item,'어휘',prompt,null,[],meaning)];
+    const alternatives=courseMeanings.filter(choice=>choice!==meaning);
+    const start=word.length % alternatives.length;
+    return [makeQuestion(item,'어휘',prompt,meaning,[meaning,...alternatives.slice(start,start+3)])];
+  });
+}
+const fullVocabularyPools=Object.fromEntries(['all','A1','A2'].map(level=>[level,fullVocabularyPool(level)]));
 const mockSections = [
   ['헝→한 문장번역', passages.flatMap(item=>item[3].map((sentence,i)=>
     makeQuestion(item,'헝→한 문장번역',hu(sentence),null,[],item[4][i])))],
@@ -106,7 +121,7 @@ const hardMainSections=makeMockSections(hardMock.map(([level,page,,...tasks])=>[
 const hardWorkbookSections=makeMockSections(hardMock.map(([level,,page,...tasks])=>[level,page,...tasks]),'workbook');
 function poolFor(mode,config,draw=false) {
   if(mode==='exam') {
-    const words=bank.filter(q=>config.level==='all'||q.level===config.level);
+    const words=config.count==='all'?fullVocabularyPools[config.level]:bank.filter(q=>config.level==='all'||q.level===config.level);
     return draw&&config.random?shuffled(words):words;
   }
   const workbook=config.level==='workbook';
@@ -231,12 +246,14 @@ function examSettings() {
   const preview=eligible.find(q=>q.options.length);
   const counts=examCounts[mode];
   const count=examCount(config,eligible.length);
+  const presetLimit=mock?eligible.length:poolFor(mode,{...config,count:10}).length;
   const scopeOptions=[['all','A1 154쪽~끝 · A2 ~30쪽'],...levelOptions.slice(1)];
+  if(!mock) scopeOptions[0][1]='A1·A2 주교재 및 문법교재';
   if(mock) scopeOptions.push(['workbook',workbookMockLabel]);
   const setup='<div class="'+(mock?'mock-form':'inset')+'">'+
     '<div class="setting-row"><label class="tag" for="exam-level">출제 범위</label><select id="exam-level" data-exam="level">'+asOptions(scopeOptions,config.level)+'</select></div>'+
     (mock?'<div class="setting-row"><label class="tag" for="exam-difficulty">난이도</label><select id="exam-difficulty" data-exam="difficulty">'+asOptions(Object.entries(difficultyLabels),config.difficulty)+'</select></div>':'')+
-    '<div class="setting-row"><span class="tag">문항 수</span><div class="choices exam-counts'+(mock?'':' vocab-counts')+'">'+counts.map(x=>'<label><input type="radio" name="number" data-exam="count" value="'+x+'" '+(config.count===x?'checked':'')+((x==='all'?!eligible.length:x>eligible.length)?' disabled':'')+'><span>'+(x==='all'?'전체':x+'문항')+'</span></label>').join('')+'</div></div>'+
+    '<div class="setting-row"><span class="tag">문항 수</span><div class="choices exam-counts'+(mock?'':' vocab-counts')+'">'+counts.map(x=>'<label><input type="radio" name="number" data-exam="count" value="'+x+'" '+(config.count===x?'checked':'')+((x==='all'?!fullVocabularyPools[config.level]?.length:x>presetLimit)?' disabled':'')+'><span>'+(x==='all'?'전체':x+'문항')+'</span></label>').join('')+'</div></div>'+
     '<div class="setting-row"><label class="tag" for="exam-minutes">제한 시간</label><select id="exam-minutes" data-exam="minutes">'+asOptions([[0,'제한 없음'],[10,'10분'],[20,'20분'],[30,'30분'],[45,'45분'],[60,'60분']],config.minutes)+'</select></div>'+
     (mock?'':'<div class="setting-row"><span class="tag">문제 순서</span><label class="choices switch"><input type="checkbox" role="switch" data-exam="random" '+(config.random?'checked':'')+'><span>무작위 출제</span></label></div>')+'</div>';
   const summary='<section class="panel block exam-start"><div><strong class="tag">선택한 설정</strong> <span class="exam-summary">'+(mock?difficultyLabels[config.difficulty]+' · ':'')+count+'문항 · '+(config.minutes?config.minutes+'분':'제한 없음')+(mock?'':' · '+(config.random?'무작위 출제':'기본 순서'))+'</span></div>'+btn('시험 시작','start',count?'':'disabled')+'</section>';
@@ -246,7 +263,8 @@ function examSettings() {
     return tabBar+'<div class="stack">'+(tab===1?history:panel(icon('settings')+' 시험 설정',setup,'mock-settings')+summary+panel('문항 구성',mockSections.slice(0,count/10).map(([label],i)=>row((i*10+1)+'~'+((i+1)*10)+'번 · '+label)).join(''),'mock-outline')+history)+'</div>';
   }
   const sample=preview?'<div class="inset"><p>'+preview.prompt+'</p>'+preview.options.map((o,i)=>'<div class="row"><span class="num">'+String.fromCharCode(65+i)+'</span>'+escape(o)+'</div>').join('')+'</div>':row('출제할 어휘가 없습니다.');
-  return '<div class="stack"><div class="columns">'+panel(icon('settings')+' 시험 설정',setup)+panel(icon('book')+' 시험 미리보기',sample)+'</div>'+summary+panel(icon('file')+' 최근 시험 기록',examHistory(mode))+'</div>';
+  const fullNote=config.count==='all'?'<p>전체는 선택한 레벨의 교재 어휘를 기본형 기준으로 한 번씩 출제합니다. 검토용 뜻이 붙은 문항은 답을 적고 제출 후 직접 확인할 수 있습니다.</p>':'';
+  return '<div class="stack"><div class="columns">'+panel(icon('settings')+' 시험 설정',setup+fullNote)+panel(icon('book')+' 시험 미리보기',sample)+'</div>'+summary+panel(icon('file')+' 최근 시험 기록',examHistory(mode))+'</div>';
 }
 function examScreen() {
   const {attempt:exam,result}=examStates[screen];
@@ -256,7 +274,7 @@ function examScreen() {
       const status=q.answer===null?'자기 점검':response===q.answer?'정답':response?'오답':'미응답';
       return '<li class="inset '+(q.answer===null?'':response===q.answer?'correct':'wrong')+'"><span class="tag">'+status+'</span><p>'+q.prompt+'</p>'+
         '<p><strong>내 답:</strong> '+escape(response||'미응답')+'</p>'+
-        '<p><strong>'+(q.answer===null?'예시 답안':'정답')+':</strong> '+escape(q.answer??q.example)+'</p>'+
+        '<p><strong>'+(q.answer===null?(screen==='exam'?'참고 뜻':'예시 답안'):'정답')+':</strong> '+escape(q.answer??q.example)+'</p>'+
         (q.answer!==null&&q.example?'<p class="metadata">'+escape(q.example)+'</p>':'')+'<div class="metadata">'+escape(ref(Object.assign([q.level,q.page],{source:q.source})))+'</div></li>';
     }).join('');
     return '<div class="stack">'+panel('시험 결과','<strong>객관식 '+result.correct+' / '+result.scored+'</strong>'+(result.manual?'<p>서술형 '+result.manual+'문항은 아래 예시와 비교해 직접 점검하세요.</p>':'<p>아래에서 문항별 정답을 확인할 수 있습니다.</p>')+btn('시험 설정으로','reset-exam'))+
@@ -267,7 +285,7 @@ function examScreen() {
   return panel('문제 '+(exam.index+1)+' / '+exam.questions.length,'<p class="metadata">'+escape(q.type)+' · '+q.level+(screen==='mock'?' · '+difficultyLabels[exam.difficulty]:'')+' · <strong id="timer">'+timeLeft(exam)+'</strong></p>'+
   '<p class="bigtext">'+q.prompt+'</p>'+
   (q.options.length?q.options.map((o,i)=>'<label class="row option"><input type="radio" name="answer" value="'+escape(o)+'" '+(exam.answers[exam.index]===o?'checked':'')+'><span class="num">'+String.fromCharCode(65+i)+'</span>'+escape(o)+'</label>').join(''):
-  '<textarea id="exam-answer" lang="'+(q.type==='한→헝 문장번역'?'hu':'ko')+'" aria-label="서술형 답안" placeholder="번역을 작성하세요.">'+escape(exam.answers[exam.index])+'</textarea>')+
+  '<textarea id="exam-answer" lang="'+(q.type==='한→헝 문장번역'?'hu':'ko')+'" aria-label="서술형 답안" placeholder="'+(screen==='exam'?'한국어 뜻을 적으세요.':'번역을 작성하세요.')+'">'+escape(exam.answers[exam.index])+'</textarea>')+
   '<div class="actions">'+button('이전 문제','exam-prev','',exam.index===0?'disabled':'')+btn('다음 문제','exam-next',exam.index===exam.questions.length-1?'disabled':'')+btn('제출','submit-exam')+'</div>');
 }
 function timeLeft(exam) {
