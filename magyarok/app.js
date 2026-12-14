@@ -50,7 +50,7 @@ let screen, translation=false, bigText=false, showAnswer=false, review=false, ca
 const translationDrafts = {};
 const examStates = {
   exam:{config:{level:'all',count:20,minutes:0,random:true},attempt:null,result:null},
-  mock:{config:{level:'all',count:30,minutes:0},attempt:null,result:null,tab:0},
+  mock:{config:{level:'all',count:30,minutes:0,difficulty:'normal'},attempt:null,result:null,tab:0},
 };
 const rangeText = "A1 154쪽~ · A2 ~30쪽";
 const levelOptions = [["all","A1·A2 전체"],["A1","A1+"],["A2","A2+"]];
@@ -85,25 +85,32 @@ const mockSections = [
   ['빈칸 채우기', drills.map(item=>makeQuestion(item,'빈칸 채우기',hu(item[2]),item[3],item.slice(3)))],
 ];
 const workbookMockLabel='문법교재 · A1·A2';
-const workbookSections=mockSections.map(([label])=>[label,[]]);
-for(const [level,page,toKorean,toHungarian,rule,error,gap] of workbookMock) {
-  const source=Object.assign([level,page],{source:'workbook'});
-  const questions=[
-    makeQuestion(source,'헝→한 문장번역',hu(toKorean[0]),null,[],toKorean[1]),
-    makeQuestion(source,'한→헝 문장번역',escape(toHungarian[1]),null,[],toHungarian[0]),
-    makeQuestion(source,'문법문제',escape(rule[0]),rule[1],rule.slice(1)),
-    makeErrorQuestion(Object.assign([...source,...error],{source:source.source})),
-    makeQuestion(source,'빈칸 채우기',hu(gap[0]),gap[1],gap.slice(1)),
-  ];
-  questions.forEach((question,i)=>workbookSections[i][1].push(question));
+const difficultyLabels={normal:'노말',hard:'하드'};
+function makeMockSections(rows,source) {
+  const sections=mockSections.map(([label])=>[label,[]]);
+  for(const [level,page,toKorean,toHungarian,rule,error,gap] of rows) {
+    const item=Object.assign([level,page],{source});
+    const questions=[
+      makeQuestion(item,'헝→한 문장번역',hu(toKorean[0]),null,[],toKorean[1]),
+      makeQuestion(item,'한→헝 문장번역',escape(toHungarian[1]),null,[],toHungarian[0]),
+      makeQuestion(item,'문법문제',escape(rule[0]),rule[1],rule.slice(1)),
+      makeErrorQuestion(Object.assign([level,page,...error],{source})),
+      makeQuestion(item,'빈칸 채우기',hu(gap[0]),gap[1],gap.slice(1)),
+    ];
+    questions.forEach((question,i)=>sections[i][1].push(question));
+  }
+  return sections;
 }
+const workbookSections=makeMockSections(workbookMock,'workbook');
+const hardMainSections=makeMockSections(hardMock.map(([level,page,,...tasks])=>[level,page,...tasks]));
+const hardWorkbookSections=makeMockSections(hardMock.map(([level,,page,...tasks])=>[level,page,...tasks]),'workbook');
 function poolFor(mode,config,draw=false) {
   if(mode==='exam') {
     const words=bank.filter(q=>config.level==='all'||q.level===config.level);
     return draw&&config.random?shuffled(words):words;
   }
   const workbook=config.level==='workbook';
-  const sections=workbook?workbookSections:mockSections;
+  const sections=config.difficulty==='hard'?(workbook?hardWorkbookSections:hardMainSections):(workbook?workbookSections:mockSections);
   const levels=workbook||config.level==='all'?['A1','A2']:[config.level];
   return sections.flatMap(([,questions])=>{
     const selected=levels.flatMap(level=>{
@@ -213,7 +220,7 @@ function homeScreen() {
 }
 function examHistory(mode) {
   const entries=progress.history.filter(h=>h.mode===mode || (mode==='mock'&&!h.mode));
-  return entries.map(h=>row((h.mode?'':'이전 모의시험 · ')+h.date+' · '+h.level+' · '+h.total+'문항 · 객관식 '+h.correct+'/'+h.scored+(h.manual?' · 서술형 '+h.manual+'문항':''))).join('')
+  return entries.map(h=>row((h.mode?'':'이전 모의시험 · ')+h.date+' · '+h.level+(mode==='mock'?' · '+(difficultyLabels[h.difficulty]??difficultyLabels.normal):'')+' · '+h.total+'문항 · 객관식 '+h.correct+'/'+h.scored+(h.manual?' · 서술형 '+h.manual+'문항':''))).join('')
     || '<p class="exam-empty">아직 응시한 시험이 없어요.</p>';
 }
 function examSettings() {
@@ -228,10 +235,11 @@ function examSettings() {
   if(mock) scopeOptions.push(['workbook',workbookMockLabel]);
   const setup='<div class="'+(mock?'mock-form':'inset')+'">'+
     '<div class="setting-row"><label class="tag" for="exam-level">출제 범위</label><select id="exam-level" data-exam="level">'+asOptions(scopeOptions,config.level)+'</select></div>'+
+    (mock?'<div class="setting-row"><label class="tag" for="exam-difficulty">난이도</label><select id="exam-difficulty" data-exam="difficulty">'+asOptions(Object.entries(difficultyLabels),config.difficulty)+'</select></div>':'')+
     '<div class="setting-row"><span class="tag">문항 수</span><div class="choices exam-counts'+(mock?'':' vocab-counts')+'">'+counts.map(x=>'<label><input type="radio" name="number" data-exam="count" value="'+x+'" '+(config.count===x?'checked':'')+((x==='all'?!eligible.length:x>eligible.length)?' disabled':'')+'><span>'+(x==='all'?'전체':x+'문항')+'</span></label>').join('')+'</div></div>'+
     '<div class="setting-row"><label class="tag" for="exam-minutes">제한 시간</label><select id="exam-minutes" data-exam="minutes">'+asOptions([[0,'제한 없음'],[10,'10분'],[20,'20분'],[30,'30분'],[45,'45분'],[60,'60분']],config.minutes)+'</select></div>'+
     (mock?'':'<div class="setting-row"><span class="tag">문제 순서</span><label class="choices switch"><input type="checkbox" role="switch" data-exam="random" '+(config.random?'checked':'')+'><span>무작위 출제</span></label></div>')+'</div>';
-  const summary='<section class="panel block exam-start"><div><strong class="tag">선택한 설정</strong> <span class="exam-summary">'+count+'문항 · '+(config.minutes?config.minutes+'분':'제한 없음')+(mock?'':' · '+(config.random?'무작위 출제':'기본 순서'))+'</span></div>'+btn('시험 시작','start',count?'':'disabled')+'</section>';
+  const summary='<section class="panel block exam-start"><div><strong class="tag">선택한 설정</strong> <span class="exam-summary">'+(mock?difficultyLabels[config.difficulty]+' · ':'')+count+'문항 · '+(config.minutes?config.minutes+'분':'제한 없음')+(mock?'':' · '+(config.random?'무작위 출제':'기본 순서'))+'</span></div>'+btn('시험 시작','start',count?'':'disabled')+'</section>';
   if(mock) {
     const tabBar='<div class="mock-tabs" aria-label="모의고사 보기">'+[0,1].map(i=>button(i?'시험 기록':'시험 준비','exam-tab','','data-value="'+i+'" aria-pressed="'+(i===tab)+'"')).join('')+'</div>';
     const history=panel(icon('file')+' '+(tab===1?'시험 기록':'최근 시험 기록'),examHistory(mode),'mock-history');
@@ -256,7 +264,7 @@ function examScreen() {
   }
   if(!exam) return examSettings();
   const q=exam.questions[exam.index];
-  return panel('문제 '+(exam.index+1)+' / '+exam.questions.length,'<p class="metadata">'+escape(q.type)+' · '+q.level+' · <strong id="timer">'+timeLeft(exam)+'</strong></p>'+
+  return panel('문제 '+(exam.index+1)+' / '+exam.questions.length,'<p class="metadata">'+escape(q.type)+' · '+q.level+(screen==='mock'?' · '+difficultyLabels[exam.difficulty]:'')+' · <strong id="timer">'+timeLeft(exam)+'</strong></p>'+
   '<p class="bigtext">'+q.prompt+'</p>'+
   (q.options.length?q.options.map((o,i)=>'<label class="row option"><input type="radio" name="answer" value="'+escape(o)+'" '+(exam.answers[exam.index]===o?'checked':'')+'><span class="num">'+String.fromCharCode(65+i)+'</span>'+escape(o)+'</label>').join(''):
   '<textarea id="exam-answer" lang="'+(q.type==='한→헝 문장번역'?'hu':'ko')+'" aria-label="서술형 답안" placeholder="번역을 작성하세요.">'+escape(exam.answers[exam.index])+'</textarea>')+
@@ -310,7 +318,7 @@ function markExam(mode=screen) {
   const correct=questions.reduce((n,q,i)=>n+Number(q.answer!==null&&q.answer===answers[i]),0);
   state.result={questions,answers,correct,scored,manual:questions.length-scored};
   const scope=state.config.level;
-  progress.history.unshift({mode,date:new Intl.DateTimeFormat('ko-KR').format(new Date()),level:scope==='workbook'?workbookMockLabel:scope==='all'?'A1·A2':scope,total:questions.length,correct,scored,manual:state.result.manual});
+  progress.history.unshift({mode,date:new Intl.DateTimeFormat('ko-KR').format(new Date()),level:scope==='workbook'?workbookMockLabel:scope==='all'?'A1·A2':scope,difficulty:exam.difficulty,total:questions.length,correct,scored,manual:state.result.manual});
   save();
   state.attempt=null;
   if(screen===mode) {render();window.scrollTo(0,0);}
@@ -325,7 +333,7 @@ function beginExam() {
     const offset=i % Math.max(q.options.length,1);
     return {...q,options:q.type==='틀린 곳 찾기'?q.options:mode==='mock'||config.random?shuffled(q.options):[...q.options.slice(offset),...q.options.slice(0,offset)]};
   });
-  const exam={questions,index:0,answers:[],deadline:config.minutes?Date.now()+config.minutes*60000:0};
+  const exam={questions,index:0,answers:[],difficulty:config.difficulty,deadline:config.minutes?Date.now()+config.minutes*60000:0};
   state.attempt=exam;
   if(exam.deadline) exam.timer=setInterval(()=>{
     if(Date.now()>=exam.deadline){markExam(mode);return;}
@@ -377,7 +385,7 @@ root.addEventListener('change',e=>{
   if(t.dataset.exam) {
     const prop=t.dataset.exam;
     const {config}=examStates[screen];
-    config[prop]=prop==='random'?t.checked:prop==='level'||t.value==='all'?t.value:Number(t.value);
+    config[prop]=prop==='random'?t.checked:prop==='level'||prop==='difficulty'||t.value==='all'?t.value:Number(t.value);
     if(prop==='level') {
       const available=poolFor(screen,config).length;
       const sizes=examCounts[screen];
