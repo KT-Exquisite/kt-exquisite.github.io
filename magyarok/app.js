@@ -49,6 +49,7 @@ for(const [word,meaning] of bodyVocabulary) {
   const original=courseIndex.get(word);
   courseIndex.set(word,[word,meaning,true,original?.[3],bodyRef,original?.[4]]);
 }
+textbookReview.push(['A1',164,'book','이동','beszáll','타다,승차하다,차에 타다']);
 const reviewed=new Map();
 const writtenSentences=new Set(writing.filter(x=>x[7]==='hu').map(x=>vocabHead(x[5])));
 for(const [level,page,source,topic,word,meaning,form] of textbookReview){
@@ -86,6 +87,29 @@ const vocabNotes = courseEntries.map(([word,meaning,,a1,a2,extraRef])=>{
 });
 const tabs = (items,active,action) => '<div class="tabs">'+items.map((label,i)=>button(label,action,'','data-value="'+i+'" aria-pressed="'+(i===active)+'"')).join('')+'</div>';
 const btn = (label,action,extra='') => button(label,action,'primary',extra);
+// Study order is editorial. Keep the complete index and exam pools independent.
+const focusGroups = [
+  ['학업·진로','szakdolgozat ösztöndíj szemeszter előadás szeminárium szakfolyóirat kiejtés nyelvtanulás nyelvóra nyelviskola magántanár anyanyelv idegen_nyelv tanfolyam egyetemista csoporttárs szótár szak gyakorol hiányzik angol_nyelvű ösztöndíjjal előadásokra_jár'],
+  ['가족·인간관계','családtag rokon szülő nagyszülők testvér báty öcs nővér húg kistestvér nagynéni nagybácsi unokatestvér unokabáty unokanővér unokaöcs unokahúg unoka sógor sógornő após anyós házaspár férj feleség anyai_nagyszülők apai_nagyszülők családmodell gyereknevelés háztartás gyereket_nevel pénzt_keres eltartja_a_családot vezeti_a_háztartást háziállat háziállatot_tart teknős papagáj'],
+  ['신체 명칭',[...bodyVocabulary.keys()]],
+  ['외모·성격','tulajdonság szemszín paróka göndör félhosszú szőke vörös ősz kopaszodó egyenes széles barna_hajú göndör_hajú kék_szemű széles_vállú nagy_orrú hosszú_lábú barátságos_arcú mosolygós rokonszenves ellenszenves türelmes türelmetlen figyelmes szigorú kíváncsi féltékeny barátságos ismerős'],
+  ['의복·액세서리','ruházat ruhadarab kiegészítő öltöny nadrág ing blúz póló pulóver szoknya kabát cipő csizma zokni kalap fülbevaló karkötő szemüveg visel öltönyös nadrágos inges fülbevalós szoknyás cipős'],
+  ['주거·가구','albérlet bérel elköltözik környék családi_ház földszint emelet helyiség előszoba nappali hálószoba dolgozószoba vendégszoba fürdőszoba étkező konyha kamra erkély garázs bútor komód faliszekrény szekrény dohányzóasztal étkezőasztal íróasztal kanapé fotel függöny szőnyeg polc tükör fürdőkád mosógép mosogató tűzhely hűtőszekrény lépcső zuhany ágy szék lámpa váza'],
+  ['일상·집안일','házimunka rendet_rak mosogat takarít kimos kezet_mos leckét_ír rejtvényt_fejt zuhanyozik reggelizik lefekszik felkel betesz kitesz kivisz levisz behoz kidob pakol körbevezet beszáll kiszáll felmegy lemegy hazaér'],
+  ['직업·직장','foglalkozás villamosmérnök tesztmérnök csoportvezető irodavezető építész vállalkozó munkanélküli ügyfél kolléga üzleti_út üzleti_útra_megy multinacionális_cég értekezlet szabadnap döntési_szabadság előny hátrány stresszes szakember nyugdíjas'],
+  ['여가·초대','szabadidő születésnap ünnepség meghív meghívás meghívó ünnepel ajándékoz ajándékba_kap bulit_rendez fotókiállítás koncertre_jár önkénteskedik kirándul kertészkedik biciklizik zongorázik gitározik úszik síel unatkozik lustálkodik internetezik'],
+  ['동사·필수 구문','ismerkedik bemutatkozik bemutat_valakinek_valakit megismerkedik_valakivel foglalkozik foglalkozik_valamivel részt_vesz részt_vesz_valamin érdekel hasonlít_valakire valamilyennek_tűnik beszél_valakivel_valamiről gondolkodik_valamin vár_valakire találkozik_valakivel segít_valakinek_valamiben meghív_valakit_valamire telefonál_valakinek örül_valaminek koncentrál_valamire függ_valamitől elégedett_valamivel valakivel_jár valamilyen_szakon_végez vonatkozik_valamire érez javasol mozog'],
+  ['위치·시간·비교','mögött fölött előtt alatt mellett körül a_közelben mióta óta tavaly_óta régóta gyerekkoromban hányadikán általában rendszeresen ritkán gyakran átlagosan legfeljebb legalább ugyanennyi ebből_a_szempontból ezzel_együtt őszintén_szólva'],
+];
+const focusIndex = new Map();
+for(const [topic,entries] of focusGroups){
+  const keys=Array.isArray(entries)?entries:entries.split(' ').map(w=>w.replaceAll('_',' '));
+  for(const key of keys) focusIndex.set(vocabHead(key),{topic,rank:focusIndex.size});
+}
+const focusNotes=vocabNotes.filter(item=>focusIndex.has(vocabHead(item[2])));
+const focusOf=item=>focusIndex.get(vocabHead(item[2]));
+focusNotes.sort((a,b)=>focusOf(a).rank-focusOf(b).rank);
+
 const data = {vocab:vocabNotes,grammar,reading:passages,writing};
 const persisted = (()=>{try{return JSON.parse(localStorage.getItem('magyarok-progress-v1')) ?? {};}catch{return {};}})();
 const progress = {vocab:{},grammar:{},drafts:{},history:[],...persisted};
@@ -488,10 +512,12 @@ const examCount = (config,available) => config.count==='all'?available:Math.min(
 function selectedItems(route) {
   const s=settings[route];
   const query=s.query.trim().normalize('NFC').toLowerCase();
-  return data[route].filter(item=>(item.refs??[item]).some(entry=>(s.level==='all'||s.level===entry[0])
+  const focus=route==="vocab" && s.focus!=="all";
+  const rows=focus?focusNotes:data[route];
+  return rows.filter(item=>(!focus||!s.focus||s.focus==="core"||focusOf(item).topic===s.focus) && (item.refs??[item]).some(entry=>(s.level==='all'||s.level===entry[0])
       && (s.page==='all'||itemPages(entry).some(page=>s.page===pageKey(entry,page)))
       && matchesSource(entry,s.source))
-    && (!query||item.flat().join(' ').normalize('NFC').toLowerCase().includes(query))
+    && (!query||(focus&&focusOf(item).topic.includes(query))||item.flat().join(' ').normalize('NFC').toLowerCase().includes(query))
     && (s.status==='all'||s.status==='saved'&&progress[route][keyFor(item)]||s.status==='todo'&&!progress[route][keyFor(item)])
     && (!s.type||s.type==='all'||s.type===item[2]));
 }
@@ -503,12 +529,14 @@ function current(route) {
 }
 function toolbar(route, withSearch = true) {
   const s=settings[route];
-  const items=data[route].flatMap(item=>item.refs??[item]).filter(item=>(s.level==='all'||s.level===item[0])&&matchesSource(item,s.source));
+  const sourceItems=route==='vocab'&&s.focus!=='all'?focusNotes.filter(item=>!s.focus||s.focus==='core'||focusOf(item).topic===s.focus):data[route];
+  const items=sourceItems.flatMap(item=>item.refs??[item]).filter(item=>(s.level==='all'||s.level===item[0])&&matchesSource(item,s.source));
   const sortedPages=(route==='vocab'||route==='writing'?items.sort((a,b)=>a[0].localeCompare(b[0])||bookSource(a).localeCompare(bookSource(b))||a[1]-b[1]):items);
   const pages=[...new Map(sortedPages.flatMap(item=>itemPages(item).map(page=>[pageKey(item,page),[pageKey(item,page),(s.level==='all'?item[0]+' ':'')+(route==='vocab'||route==='writing'?bookSource(item)+' ':'')+page+'쪽']]))).values()];
   const label=route==='grammar'?'저장한 문법':'학습 상태';
   return '<form class="panel toolbar" id="filter">'+
     (withSearch?'<input id="query" type="search" aria-label="내용 검색" placeholder="'+routes[route][0]+' · 내용 검색" value="'+escape(s.query)+'">':'')+
+    (route==='vocab'?'<label>학습 범위 <select data-filter="focus">'+asOptions([['core','시험 핵심 전체'],...focusGroups.map(([name])=>[name,name]),['all','전체 어휘']],s.focus||'core')+'</select></label>':'')+
     '<label>교재 <select data-filter="level">'+asOptions(levelOptions,s.level)+'</select></label>'+
     (route==='grammar'?'<label>자료 <select data-filter="source">'+asOptions([['all','전체 자료'],['주교재','주교재'],['문법교재','문법교재']],s.source||'all')+'</select></label>':'')+
     (route==='grammar'?'':'<label>인쇄 쪽수 <select data-filter="page">'+asOptions([['all','전체 쪽수'],...pages],s.page)+'</select></label>')+
@@ -520,7 +548,7 @@ function toolbar(route, withSearch = true) {
 function listPanel(route,items,item) {
   const title=route==='grammar'?'문법 목록':'단어 목록';
   return '<details class="panel block" open><summary>'+icon('list')+' '+title+' ('+items.length+')</summary><div class="list">'+items.map((entry,i)=>
-    button('<span class="num">'+(i+1)+'</span><span>'+escape(entry[2])+(route==='grammar'?'':'<small>'+escape((entry.refs??[entry]).filter(r=>settings[route].level==='all'||r[0]===settings[route].level).map(ref).join(' · '))+'</small>')+'</span>','pick',entry===item?'active':'','data-value="'+escape(keyFor(entry))+'" aria-pressed="'+(entry===item)+'"')).join('')+(items.length?'':row('검색 조건에 맞는 자료가 없습니다.'))+'</div></details>';
+    button('<span class="num">'+(i+1)+'</span><span>'+escape(entry[2])+(route==='vocab'&&settings.vocab.focus!=='all'?'<small>'+escape(focusOf(entry).topic)+'</small>':'')+(route==='grammar'?'':'<small>'+escape((entry.refs??[entry]).filter(r=>settings[route].level==='all'||r[0]===settings[route].level).map(ref).join(' · '))+'</small>')+'</span>','pick',entry===item?'active':'','data-value="'+escape(keyFor(entry))+'" aria-pressed="'+(entry===item)+'"')).join('')+(items.length?'':row('검색 조건에 맞는 자료가 없습니다.'))+'</div></details>';
 }
 function pager(items,item,word) {
   const index=items.indexOf(item);
@@ -528,7 +556,7 @@ function pager(items,item,word) {
 }
 function note(route) {
   const {items,item,s}=current(route);
-  let inner=row('목록에서 학습할 자료를 선택하세요.');
+  let inner=row(route==='vocab'&&s.focus!=='all'?'조건에 맞는 핵심 어휘가 없습니다. 학습 범위에서 전체 어휘를 선택해 보세요.':'목록에서 학습할 자료를 선택하세요.');
   if(item && route==='vocab') {
     inner='<div class="inset"><div class="word">'+button(icon('sound'),'speak','outline','aria-label="단어 듣기"')+'<h3>'+hu(item[2])+'</h3></div><dl class="fields">'+
       ['뜻','활용','예문'].map((label,i)=>item[i+3]?'<dt class="tag">'+label+'</dt><dd class="inset">'+(i?hu(item[i+3]):escape(item[3]))+'</dd>':'').join('')+
@@ -768,6 +796,7 @@ root.addEventListener('change',e=>{
     if(screen==='writing') preserveDraft();
     const s=settings[screen];
     s[filter]=t.value; s.selected=null; s.query=document.querySelector('#query')?.value??s.query;
+    if(filter==='focus') s.page='all';
     if(filter==='level'||filter==='source') s.page='all';
     translation=false; showAnswer=false; cardBack=false; render(); return;
   }
