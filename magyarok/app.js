@@ -168,6 +168,11 @@ function makeWordQuestion(item,word,meaning,graded,example='') {
 }
 function isExamAnswerCorrect(question,response='') {
   if(question.answer===null) return false;
+  if(question.blanks) {
+    const normalize=value=>value.normalize('NFC').trim().replace(/\s+/gu,' ').toLocaleLowerCase('hu');
+    return Array.isArray(response)&&response.length===question.blanks.length&&
+      question.blanks.every((answer,i)=>normalize(response[i])===normalize(answer));
+  }
   if(!question.acceptedKeys) return response===question.answer;
   const keys=question.acceptedKeys;
   if(keys.has(normalizeWordAnswer(response))) return true;
@@ -363,10 +368,9 @@ function generatedMockQuestion(scene,type,workbook,hard) {
     question.answer=question.options[wrongIndex];
     return question;
   }
-  const answer=hard?a[1]+' / '+b[1]:a[1];
-  const options=hard?[answer,a[3][0]+' / '+b[1],a[1]+' / '+b[3][0],a[3][1]+' / '+b[3][1]]:[answer,...a[3]];
+  const blanks=hard?[a[1],b[1]]:[a[1]];
   const prompt=hard?capital(clause(a,'___'))+', '+clause(b,'___')+'.':capital(clause(a,'___'))+', '+clause(b)+'.';
-  return makeQuestion(item,mockSections[type][0],hu(prompt),answer,options,sentence);
+  return {...makeQuestion(item,mockSections[type][0],hu(prompt),blanks.join(' / '),[],sentence),blanks};
 }
 
 const recentMockKey='magyarok-last-generated-mock';
@@ -514,7 +518,7 @@ function homeScreen() {
 }
 function examHistory(mode) {
   const entries=progress.history.filter(h=>h.mode===mode || (mode==='mock'&&!h.mode));
-  return entries.map(h=>row((h.mode?'':'이전 모의시험 · ')+h.date+' · '+h.level+(mode==='mock'?' · '+(difficultyLabels[h.difficulty]??difficultyLabels.normal):'')+' · '+h.total+'문항 · '+(h.written?'주관식 ':'객관식 ')+h.correct+'/'+h.scored+(h.manual?' · '+(h.written?'자기 점검 ':'서술형 ')+h.manual+'문항':''))).join('')
+  return entries.map(h=>row((h.mode?'':'이전 모의시험 · ')+h.date+' · '+h.level+(mode==='mock'?' · '+(difficultyLabels[h.difficulty]??difficultyLabels.normal):'')+' · '+h.total+'문항 · '+(h.written?'주관식 ':mode==='mock'?'자동 채점 ':'객관식 ')+h.correct+'/'+h.scored+(h.manual?' · '+(h.written?'자기 점검 ':'서술형 ')+h.manual+'문항':''))).join('')
     || '<p class="exam-empty">아직 응시한 시험이 없어요.</p>';
 }
 function examSettings() {
@@ -551,22 +555,27 @@ function examScreen() {
     const feedback=result.questions.map((q,i)=>{
       const response=result.answers[i]??'';
       const correct=isExamAnswerCorrect(q,response);
-      const status=q.answer===null?'자기 점검':correct?'정답':response.trim()?'오답':'미응답';
+      const answered=Array.isArray(response)?response.some(value=>value.trim()):Boolean(response.trim());
+      const displayed=Array.isArray(response)?response.map(value=>value.trim()||'미응답').join(' / '):response;
+      const status=q.answer===null?'자기 점검':correct?'정답':answered?'오답':'미응답';
       return '<li class="inset '+(q.answer===null?'':correct?'correct':'wrong')+'"><span class="tag">'+status+'</span><p>'+q.prompt+'</p>'+
-        '<p><strong>내 답:</strong> '+escape(response||'미응답')+'</p>'+
+        '<p><strong>내 답:</strong> '+escape(answered?displayed:'미응답')+'</p>'+
         '<p><strong>'+(q.answer===null?(screen==='exam'?'참고 뜻':'예시 답안'):'정답')+':</strong> '+escape(q.answer??q.example)+'</p>'+
         (q.accepted?.length>1?'<p class="metadata">인정 답안 · '+escape(q.accepted.slice(1).join(' · '))+'</p>':'')+
         (q.answer!==null&&q.example?'<p class="metadata">'+escape(q.example)+'</p>':'')+'<div class="metadata">'+escape(ref(Object.assign([q.level,q.page],{source:q.source})))+'</div></li>';
     }).join('');
-    return '<div class="stack">'+panel('시험 결과','<strong>'+(screen==='exam'?'주관식 ':'객관식 ')+result.correct+' / '+result.scored+'</strong>'+(result.manual?'<p>'+(screen==='exam'?'자기 점검 ':'서술형 ')+result.manual+'문항은 아래 참고 답안과 비교해 보세요.</p>':'<p>아래에서 문항별 정답을 확인할 수 있습니다.</p>')+btn('시험 설정으로','reset-exam'))+
+    return '<div class="stack">'+panel('시험 결과','<strong>'+(screen==='exam'?'주관식 ':'자동 채점 ')+result.correct+' / '+result.scored+'</strong>'+(result.manual?'<p>'+(screen==='exam'?'자기 점검 ':'서술형 ')+result.manual+'문항은 아래 참고 답안과 비교해 보세요.</p>':'<p>아래에서 문항별 정답을 확인할 수 있습니다.</p>')+btn('시험 설정으로','reset-exam'))+
     '<ol class="stack">'+feedback+'</ol></div>';
   }
   if(!exam) return examSettings();
   const q=exam.questions[exam.index];
+  const response=exam.answers[exam.index];
+  const blankFields=q.blanks?.map((_,i)=>'<label class="row"><span>'+(q.blanks.length===1?'빈칸':(i+1)+'번 빈칸')+
+    '</span><input type="text" lang="hu" data-exam-blank autocomplete="off" spellcheck="false" value="'+escape(response?.[i])+'"></label>').join('');
   return panel('문제 '+(exam.index+1)+' / '+exam.questions.length,'<p class="metadata">'+escape(q.type)+' · '+q.level+(screen==='mock'?' · '+difficultyLabels[exam.difficulty]:'')+' · <strong id="timer">'+timeLeft(exam)+'</strong></p>'+
   '<p class="bigtext">'+q.prompt+'</p>'+
-  (q.options.length?q.options.map((o,i)=>'<label class="row option"><input type="radio" name="answer" value="'+escape(o)+'" '+(exam.answers[exam.index]===o?'checked':'')+'><span class="num">'+String.fromCharCode(65+i)+'</span>'+escape(o)+'</label>').join(''):
-  '<textarea id="exam-answer" lang="'+(q.type==='한→헝 문장번역'?'hu':'ko')+'" aria-label="서술형 답안" placeholder="'+(screen==='exam'?'한국어 뜻을 적으세요.':'번역을 작성하세요.')+'">'+escape(exam.answers[exam.index])+'</textarea>')+
+  (blankFields??(q.options.length?q.options.map((o,i)=>'<label class="row option"><input type="radio" name="answer" value="'+escape(o)+'" '+(exam.answers[exam.index]===o?'checked':'')+'><span class="num">'+String.fromCharCode(65+i)+'</span>'+escape(o)+'</label>').join(''):
+  '<textarea id="exam-answer" lang="'+(q.type==='한→헝 문장번역'?'hu':'ko')+'" aria-label="서술형 답안" placeholder="'+(screen==='exam'?'한국어 뜻을 적으세요.':'번역을 작성하세요.')+'">'+escape(response)+'</textarea>'))+
   '<div class="actions">'+button('이전 문제','exam-prev','',exam.index===0?'disabled':'')+btn('다음 문제','exam-next','aria-keyshortcuts="Control+Enter" title="Ctrl+Enter"'+(exam.index===exam.questions.length-1?' disabled':''))+btn('제출','submit-exam')+'</div>');
 }
 function timeLeft(exam) {
@@ -603,6 +612,10 @@ function preserveDraft() {
 function captureExam() {
   const exam=examStates[screen]?.attempt;
   if(!exam) return;
+  if(exam.questions[exam.index].blanks) {
+    exam.answers[exam.index]=Array.from(root.querySelectorAll('[data-exam-blank]'),input=>input.value);
+    return;
+  }
   const input=root.querySelector('#exam-answer, input[name="answer"]:checked');
   if(input) exam.answers[exam.index]=input.value;
 }
@@ -614,7 +627,7 @@ function moveExamQuestion(direction,focusAnswer=false) {
   captureExam();
   exam.index=nextIndex;
   render();
-  if(focusAnswer) root.querySelector('#exam-answer, input[name="answer"]')?.focus();
+  if(focusAnswer) root.querySelector('#exam-answer, [data-exam-blank], input[name="answer"]')?.focus();
 }
 function markExam(mode=screen) {
   const state=examStates[mode];
@@ -679,7 +692,7 @@ root.addEventListener('input',e=>{
   const t=e.target;
   if(t.id==='draft') {document.querySelector('#count').textContent=[...t.value].length+'자';preserveDraft();}
   if(t.id==='translation') translationDrafts[keyFor(current('reading').item)]=t.value;
-  if(t.id==='exam-answer') captureExam();
+  if(t.id==='exam-answer'||t.hasAttribute('data-exam-blank')) captureExam();
 });
 root.addEventListener('change',e=>{
   const t=e.target;
