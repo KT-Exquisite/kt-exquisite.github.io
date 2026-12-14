@@ -49,14 +49,40 @@ for(const [word,meaning] of bodyVocabulary) {
   const original=courseIndex.get(word);
   courseIndex.set(word,[word,meaning,true,original?.[3],bodyRef,original?.[4]]);
 }
+const reviewed=new Map();
+const writtenSentences=new Set(writing.filter(x=>x[7]==='hu').map(x=>vocabHead(x[5])));
+for(const [level,page,source,topic,word,meaning,form] of textbookReview){
+  const key=vocabHead(word),prior=courseIndex.get(key);
+  const meta=reviewed.get(key)??{topics:new Set(),refs:prior?.slice(3).filter(Boolean)??[]};
+  meta.topics.add(topic);
+  if(form) meta.form='목적격 · '+form;
+  if(word.includes(' ')) meta.topics.add('교재 표현');
+  const ref=[level,page,source];
+  if(!meta.refs.some(r=>r.every((v,i)=>v===ref[i]))) meta.refs.unshift(ref);
+  reviewed.set(key,meta);
+  const entry=[word,meaning,true,prior?.[3],prior?.[4]];
+  if(!bodyVocabulary.has(key)) entry[level==='A1'?3:4]=ref;
+  courseIndex.set(key,entry);
+  if(/[.!?]$/u.test(word)&&!writtenSentences.has(key)){
+    writtenSentences.add(key);
+    const hint=topic+' · '+(word.endsWith('?')?'질문하는 문장':'교재 표현');
+    const check='시제와 인칭을 확인했다.|원문의 의미를 자연스럽게 옮겼다.';
+    for(const lang of ['hu','ko']){
+      const huTarget=lang==='hu';
+      writing.push(Object.assign([level,page,huTarget?'한→헝':'헝→한',huTarget?meaning.split(',')[0]:word,
+        hint,huTarget?word:meaning,check,lang,'review/'+key+'/'+lang],{source}));
+    }
+  }
+}
 const courseEntries=[...courseIndex.values()].sort((a,b)=>a[0].localeCompare(b[0],'hu'));
 const curatedVocab = new Map(vocabulary.map(item=>[vocabHead(item[2]),item]));
 const vocabNotes = courseEntries.map(([word,meaning,,a1,a2,extraRef])=>{
   const curated=curatedVocab.get(vocabHead(word));
-  const refs=[a1,a2,extraRef===a2||extraRef?.every((value,i)=>value===a2?.[i])?undefined:extraRef]
+  const meta=reviewed.get(vocabHead(word));
+  const refs=(meta?.refs??[a1,a2,extraRef===a2||extraRef?.every((value,i)=>value===a2?.[i])?undefined:extraRef])
     .filter(Boolean).map(([level,page,source])=>Object.assign([level,page],{source}));
   const [level,page]=refs[0];
-  return Object.assign([level,page,word,meaning,curated?.[4],curated?.[5]],{refs,source:refs[0].source,7:bodyVocabulary.has(word)?'신체 명칭 testrészek':'',8:vocabKey(word)});
+  return Object.assign([level,page,word,meaning,meta?.form??curated?.[4],curated?.[5]],{refs,source:refs[0].source,7:[bodyVocabulary.has(word)?'신체 명칭 testrészek':'',...meta?.topics??[]].join(' '),8:vocabKey(word)});
 });
 const tabs = (items,active,action) => '<div class="tabs">'+items.map((label,i)=>button(label,action,'','data-value="'+i+'" aria-pressed="'+(i===active)+'"')).join('')+'</div>';
 const btn = (label,action,extra='') => button(label,action,'primary',extra);
@@ -204,10 +230,13 @@ function isExamAnswerCorrect(question,response='') {
   return parts.length>0&&parts.every(part=>keys.has(normalizeWordAnswer(part)));
 }
 const bank=[
-  ...vocabulary.map(item=>makeWordQuestion(item,item[2],item[3],true,item[5])),
-  ...[...bodyVocabulary].filter(([word])=>!vocabulary.some(item=>item[0]==='A2'&&item[2]===word))
+  ...vocabulary.filter(item=>!reviewed.has(vocabHead(item[2]))).map(item=>makeWordQuestion(item,item[2],item[3],true,item[5])),
+  ...courseEntries.filter(([word])=>reviewed.has(vocabHead(word))).flatMap(([word,meaning,,a1,a2])=>
+    [a1,a2].filter(Boolean).map(([level,page,source])=>makeWordQuestion(Object.assign([level,page],{source}),word,meaning,true))),
+  ...[...bodyVocabulary].filter(([word])=>!reviewed.has(word)&&!vocabulary.some(item=>item[0]==='A2'&&item[2]===word))
     .map(([word,meaning])=>makeWordQuestion(bodyRef,word,meaning,true)),
 ];
+const uniqueBank=[...new Map(bank.map(q=>[vocabHead(q.prompt),q])).values()];
 function fullVocabularyPool(level) {
   return courseEntries.flatMap(([word,meaning,graded,a1,a2])=>{
     const entry=level==='A1'?a1:level==='A2'?a2:a1??a2;
@@ -440,7 +469,7 @@ function generateMockExam(config) {
 }
 function poolFor(mode,config,draw=false) {
   if(mode==='exam') {
-    const words=config.count==='all'?fullVocabularyPools[config.level]:bank.filter(q=>config.level==='all'||q.level===config.level);
+    const words=config.count==='all'?fullVocabularyPools[config.level]:config.level==='all'?uniqueBank:bank.filter(q=>q.level===config.level);
     return draw&&config.random?shuffled(words):words;
   }
   const workbook=config.level==='workbook';
@@ -475,8 +504,8 @@ function current(route) {
 function toolbar(route, withSearch = true) {
   const s=settings[route];
   const items=data[route].flatMap(item=>item.refs??[item]).filter(item=>(s.level==='all'||s.level===item[0])&&matchesSource(item,s.source));
-  const sortedPages=(route==='vocab'?items.sort((a,b)=>a[0].localeCompare(b[0])||bookSource(a).localeCompare(bookSource(b))||a[1]-b[1]):items);
-  const pages=[...new Map(sortedPages.flatMap(item=>itemPages(item).map(page=>[pageKey(item,page),[pageKey(item,page),(s.level==='all'?item[0]+' ':'')+(route==='vocab'?bookSource(item)+' ':'')+page+'쪽']]))).values()];
+  const sortedPages=(route==='vocab'||route==='writing'?items.sort((a,b)=>a[0].localeCompare(b[0])||bookSource(a).localeCompare(bookSource(b))||a[1]-b[1]):items);
+  const pages=[...new Map(sortedPages.flatMap(item=>itemPages(item).map(page=>[pageKey(item,page),[pageKey(item,page),(s.level==='all'?item[0]+' ':'')+(route==='vocab'||route==='writing'?bookSource(item)+' ':'')+page+'쪽']]))).values()];
   const label=route==='grammar'?'저장한 문법':'학습 상태';
   return '<form class="panel toolbar" id="filter">'+
     (withSearch?'<input id="query" type="search" aria-label="내용 검색" placeholder="'+routes[route][0]+' · 내용 검색" value="'+escape(s.query)+'">':'')+
