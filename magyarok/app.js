@@ -125,6 +125,77 @@ const focusNotes=vocabNotes.filter(item=>focusIndex.has(vocabHead(item[2])));
 const focusOf=item=>focusIndex.get(vocabHead(item[2]));
 focusNotes.sort((a,b)=>focusOf(a).rank-focusOf(b).rank);
 
+const personCodes=['1','2','3','11','22','33'];
+const subjects=['én','te','ő','mi','ti','ők'];
+const personLabel=text=>text.replace(/([123])인칭 (단수|복수)/g,(_,n,s)=>'['+(s==='복수'?n+n:n)+']');
+function personForms(title,columns,extras=[]){
+  const rule=grammar.find(r=>r[2]===title);
+  const lines=personCodes.map((code,i)=>code+' · '+subjects[i]+'|'+columns.map(c=>c[1].split(' ')[i].replaceAll('_',' ')).join('|'));
+  rule.personTable={heads:['인칭',...columns.map(c=>c[0])],lines,extras};
+  rule[4]=[...rule.personTable.heads,...lines,...extras].join('|');
+}
+personForms('소유 대상의 반복을 피하는 -é',[
+ ['소유대명사','enyém tied/tiéd övé miénk tietek/tiétek övék'],
+ ['소유물 복수','enyéim tieid övéi mieink tieitek övéik']
+],['Liza → Lizáé','az apukám → az apukámé']);
+personForms('소유 접미사',[
+ ['어미 · kutya','-m -d -ja -nk -tok -juk'],
+ ['kutya','kutyám kutyád kutyája kutyánk kutyátok kutyájuk'],
+ ['kert','kertem kerted kertje kertünk kertetek kertjük']
+],['terasz → [1] teraszom · [2] teraszod · [3] terasza','[1] dolgom · vizem',...['fiú fiam fia','öcs öcsém öccse','édesanya édesanyám édesanyja','nagynéni nagynéném nagynénje','kéz kezem keze','szem szemem szeme','váll vállam válla','láb lábam lába'].map(x=>{const [base,a,b]=x.split(' ');return base+' → [1] '+a+' · [3] '+b})]);
+personForms('복수 소유물 -i',[
+ ['autó','autóim autóid autói autóink autóitok autóik'],
+ ['rokon','rokonaim rokonaid rokonai rokonaink rokonaitok rokonaik'],
+ ['testvér','testvéreim testvéreid testvérei testvéreink testvéreitek testvéreik']
+],['[1] barátaim · szüleim']);
+personForms('인칭대명사 목적격',[
+ ['목적격','engem téged őt minket/bennünket titeket/benneteket őket'],
+ ['여격','nekem neked neki nekünk nektek nekik']
+],['존칭 · [3] Önt / [33] Önöket','[1·2·11·22] 목적어 → 부정활용. [1] 주어 → [2·22] 목적어는 -lak/-lek','[3·33] 목적어 및 존칭 → 정활용']);
+personForms('목적어와 정·부정 활용',[
+ ['부정 어미','-ok/-ek/-ök -sz/-l ∅/-ik -unk/-ünk -tok/-tek/-tök -nak/-nek'],
+ ['정 어미','-om/-em/-öm -od/-ed/-öd -ja/-i -juk/-jük -játok/-itek -ják/-ik']
+],['∅는 어미가 없는 형태입니다. 동사군에 따라 연결 모음이나 자음 동화가 나타납니다.','[1] egy buszt várok / ezt a buszt várom','[2] Kit ismersz? / Melyik diákot ismered?']);
+personForms('현재 활용의 다섯 동사군',[
+ ['vár','várok vársz vár várunk vártok várnak'],
+ ['megy','megyek mész megy megyünk mentek mennek'],
+ ['jön','jövök jössz jön jövünk jöttök jönnek']
+],['[1] lakom / lakok','[2] nézel · internetezel','van은 존재동사 표에서 확인하세요.']);
+personForms('존재동사 van의 세 시제',[
+ ['과거','voltam voltál volt voltunk voltatok voltak'],
+ ['현재','vagyok vagy van vagyunk vagytok vannak'],
+ ['미래','leszek leszel lesz leszünk lesztek lesznek']
+]);
+personForms('-s / -sz / -z 동사의 정활용',[
+ ['olvas','olvasom olvasod olvassa olvassuk olvassátok olvassák'],
+ ['visz','viszem viszed viszi visszük viszitek viszik'],
+ ['néz','nézem nézed nézi nézzük nézitek nézik']
+],['[3] olvas + ja → olvassa','[11] visz + jük → visszük · néz + jük → nézzük · főz + jük → főzzük']);
+personForms('모음이 탈락하는 동사',[
+ ['érez · 부정','érzek érzel érez érzünk éreztek éreznek'],
+ ['érez · 정','érzem érzed érzi érezzük érzitek érzik'],
+ ['javasol · 정','javaslom javaslod javasolja javasoljuk javasoljátok javasolják']
+],['[1] javaslok / javaslom · végzek · érdeklek','[11] érdeklünk','[3] engem érdekel / őt érdekli','[33] engem érdekelnek / őket érdeklik']);
+function renderForms(item){
+ const t=item.personTable;
+ const rows=arr=>'<div class="columns">'+arr.map(row).join('')+'</div>';
+ if(!t)return rows(item[4].split('|'));
+ const cells=(line,tag)=>line.map((v,i)=>'<'+tag+(tag==='th'?' scope="col"':i?' lang="hu"':'')+' style="padding:6px 3px;border-bottom:1px solid #eacaa2;overflow-wrap:anywhere">'+escape(v)+'</'+tag+'>').join('');
+ return '<p class="metadata">단수 1 · 2 · 3　복수 11 · 22 · 33</p><table style="width:100%;border-collapse:collapse;text-align:center;font-size:clamp(12px,2.7vw,16px)"><thead><tr>'+cells(t.heads,'th')+'</tr></thead><tbody>'+t.lines.map(l=>'<tr>'+cells(l.split('|'),'td')+'</tr>').join('')+'</tbody></table>'+rows(t.extras);
+}
+
+for(const rule of grammar){
+ rule[3]=personLabel(rule[3]).replace('1·2인칭과 3인칭','[1·2·11·22]와 [3·33]').replaceAll('3인칭','[3·33]');
+ if(rule[2]==='소유 접미사')rule[3]=rule[3].replace('-m, -d, -ja/-je, -nk, -tok/-tek/-tök, -juk/-jük','[1] -m, [2] -d, [3] -ja/-je, [11] -nk, [22] -tok/-tek/-tök, [33] -juk/-jük');
+ if(rule[2]==='1인칭 단수 과거')rule[4]=rule[4].split('|').map(x=>'[1] '+x).join('|');
+ if(rule[2]==='-lak/-lek 활용'){
+   rule[3]='[1] én → [2] téged 또는 [22] titeket/benneteket이면 -lak/-lek를 쓴다. 존칭 Önt/Önöket은 일반 정활용을 쓴다.';
+   rule[4]='[1 → 2·22] vár → várlak|[1 → 2·22] ismer → ismerlek|[1 → 2·22] hall → hallak|[1 → 2] meghívlak téged / [1 → 존칭] meghívom Önt';
+ }
+}
+for(const item of writing)for(const i of [4,6])item[i]=personLabel(item[i]);
+for(const item of passages)item[5]=item[5].map(personLabel);
+
 const data = {vocab:vocabNotes,grammar,reading:passages,writing};
 const persisted = (()=>{try{return JSON.parse(localStorage.getItem('magyarok-progress-v1')) ?? {};}catch{return {};}})();
 const progress = {vocab:{},grammar:{},drafts:{},history:[],...persisted};
@@ -319,7 +390,10 @@ const hardMainSections=makeMockSections(hardMock.map(([level,page,,...tasks])=>[
 const hardWorkbookSections=makeMockSections(hardMock.map(([level,,page,...tasks])=>[level,page,...tasks]),'workbook');
 function mockScenes() {
   const scenes=[];
-  const add=(level,main,workbook,a,b,ko)=>scenes.push({level,main,workbook,a,b,ko});
+  const add=(level,main,workbook,a,b,ko)=>{
+    for(const part of [a,b])part[4]=personLabel(part[4]).replace('1인칭 소유','[1] 소유').replace('2인칭 소유','[2] 소유').replace('친칭 2인칭','[2] 친칭').replace('3인칭 부정활용','[3] 부정활용').replace('복수 소유자와 한','[33] 소유자와 한').replace('-ék가 붙은 주어에 복수 동사','-ék가 붙은 주어에 [33] 동사');
+    scenes.push({level,main,workbook,a,b,ko});
+  };
   const particle=(word,withFinal,withoutFinal)=>word+((word.charCodeAt(word.length-1)-0xAC00)%28?withFinal:withoutFinal);
   for(const [thing,own,other,ko] of [
     ['könyv','könyvem','könyved','책'],['táska','táskám','táskád','가방'],
@@ -452,8 +526,8 @@ function generatedMockQuestion(scene,type,workbook,hard) {
   }
   if(type===2) {
     const rules=[...new Set([
-      a[4],b[4],'장소로부터 멀어지는 방향','과거 1인칭 단수 정활용',
-      '3인칭 복수 소유자와 단수 소유물','직접목적어의 복수 표지'
+      a[4],b[4],'장소로부터 멀어지는 방향','과거 [1] 정활용',
+      '[33] 소유자와 단수 소유물','직접목적어의 복수 표지'
     ])];
     const distractors=shuffled(rules.filter(rule=>rule!==a[4]&&rule!==b[4])).slice(0,3);
     const answer=hard?a[4]+' / '+b[4]:a[4];
@@ -580,7 +654,7 @@ function toolbar(route, withSearch = true) {
 function listPanel(route,items,item) {
   const title=route==='grammar'?'문법 목록':'단어 목록';
   return '<details class="panel block" open><summary>'+icon('list')+' '+title+' ('+items.length+')</summary><div class="list">'+items.map((entry,i)=>
-    button('<span class="num">'+(i+1)+'</span><span>'+escape(entry[2])+(route==='vocab'&&settings.vocab.focus!=='all'?'<small>'+escape(focusOf(entry).topic)+'</small>':'')+(route==='grammar'?'':'<small>'+escape((entry.refs??[entry]).filter(r=>settings[route].level==='all'||r[0]===settings[route].level).map(ref).join(' · '))+'</small>')+'</span>','pick',entry===item?'active':'','data-value="'+escape(keyFor(entry))+'" aria-pressed="'+(entry===item)+'"')).join('')+(items.length?'':row('검색 조건에 맞는 자료가 없습니다.'))+'</div></details>';
+    button('<span class="num">'+(i+1)+'</span><span>'+escape(route==='grammar'?personLabel(entry[2]):entry[2])+(route==='vocab'&&settings.vocab.focus!=='all'?'<small>'+escape(focusOf(entry).topic)+'</small>':'')+(route==='grammar'?'':'<small>'+escape((entry.refs??[entry]).filter(r=>settings[route].level==='all'||r[0]===settings[route].level).map(ref).join(' · '))+'</small>')+'</span>','pick',entry===item?'active':'','data-value="'+escape(keyFor(entry))+'" aria-pressed="'+(entry===item)+'"')).join('')+(items.length?'':row('검색 조건에 맞는 자료가 없습니다.'))+'</div></details>';
 }
 function pager(items,item,word) {
   const index=items.indexOf(item);
@@ -596,12 +670,12 @@ function note(route) {
       '<details class="panel block extra" '+(review?'open':'')+' id="flash"><summary>'+icon('book')+' 단어 카드로 복습하기</summary><div class="inset"><p>'+ (cardBack?escape(item[3]):hu(item[2]))+'</p>'+button(cardBack?'단어 다시 보기':'뜻 뒤집기','flip')+'</div>'+pager(items,item,'카드')+'</details>';
   }
   if(item && route==='grammar') {
-    const sections=['<h3>핵심 규칙</h3>'+item[3].split(/\n+/).map(text=>row(text.trim())).join(''),'<h3>형태 정리</h3><div class="columns">'+item[4].split('|').map(row).join('')+'</div>','<h3>예문</h3>'+item[5].split('|').map(row).join('')];
+    const sections=['<h3>핵심 규칙</h3>'+item[3].split(/\n+/).map(text=>row(text.trim())).join(''),'<h3>형태 정리</h3>'+renderForms(item),'<h3>예문</h3>'+item[5].split('|').map(row).join('')];
     inner=tabs(['설명','형태','예문'],s.tab,'grammar-tab')+'<div class="inset"><div class="grammar-panes">'+sections.map((section,i)=>
       '<div data-grammar-pane="'+i+'" '+(s.tab===i?'':'inert aria-hidden="true"')+'>'+section+'</div>').join('')+'</div>'+
       button(progress.grammar[keyFor(item)]?'✓ 저장함':'문법 저장','toggle-save')+'</div>'+pager(items,item,'문법');
   }
-  return toolbar(route)+'<div class="columns notes">'+listPanel(route,items,item)+panel(icon('book')+' '+(route==='vocab'?'단어 자세히 보기':escape(item?.[2]??'문법 자세히 보기')),inner)+'</div>';
+  return toolbar(route)+'<div class="columns notes">'+listPanel(route,items,item)+panel(icon('book')+' '+(route==='vocab'?'단어 자세히 보기':escape(personLabel(item?.[2]??'문법 자세히 보기'))),inner)+'</div>';
 }
 function readingScreen() {
   const {items,item,s}=current('reading');
