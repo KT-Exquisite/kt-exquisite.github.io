@@ -75,6 +75,20 @@ for(const [level,page,source,topic,word,meaning,form] of textbookReview){
     }
   }
 }
+for(const passage of passages){
+  const [level,page,title,lines,translations,tips]=passage;
+  lines.forEach((sentence,i)=>{
+    const key=vocabHead(sentence);
+    if(writtenSentences.has(key)) return;
+    writtenSentences.add(key);
+    for(const lang of ['hu','ko']){
+      const target=lang==='hu';
+      writing.push(Object.assign([level,page,target?'한→헝':'헝→한',target?translations[i]:sentence,
+        title+' · '+(i+1)+'번째 문장|'+tips[2],target?sentence:translations[i],
+        '문맥에 맞게 어휘를 골랐다.|시제와 인칭을 확인했다.',lang,'passage/'+key+'/'+lang],{source:passage.source}));
+    }
+  });
+}
 const courseEntries=[...courseIndex.values()].sort((a,b)=>a[0].localeCompare(b[0],'hu'));
 const curatedVocab = new Map(vocabulary.map(item=>[vocabHead(item[2]),item]));
 const vocabNotes = courseEntries.map(([word,meaning,,a1,a2,extraRef])=>{
@@ -101,6 +115,7 @@ const focusGroups = [
   ['동사·필수 구문','ismerkedik bemutatkozik bemutat_valakinek_valakit megismerkedik_valakivel foglalkozik foglalkozik_valamivel részt_vesz részt_vesz_valamin érdekel hasonlít_valakire valamilyennek_tűnik beszél_valakivel_valamiről gondolkodik_valamin vár_valakire találkozik_valakivel segít_valakinek_valamiben meghív_valakit_valamire telefonál_valakinek örül_valaminek koncentrál_valamire függ_valamitől elégedett_valamivel valakivel_jár valamilyen_szakon_végez vonatkozik_valamire érez javasol mozog'],
   ['위치·시간·비교','mögött fölött előtt alatt mellett körül a_közelben mióta óta tavaly_óta régóta gyerekkoromban hányadikán általában rendszeresen ritkán gyakran átlagosan legfeljebb legalább ugyanennyi ebből_a_szempontból ezzel_együtt őszintén_szólva'],
 ];
+focusGroups.push(['교재 보충 표현',extraTerms.flatMap(row=>row[3].split(';').map(pair=>pair.split('=')[0]))]);
 const focusIndex = new Map();
 for(const [topic,entries] of focusGroups){
   const keys=Array.isArray(entries)?entries:entries.split(' ').map(w=>w.replaceAll('_',' '));
@@ -271,6 +286,8 @@ function fullVocabularyPool(level) {
   });
 }
 const fullVocabularyPools=Object.fromEntries(['all','A1','A2'].map(level=>[level,fullVocabularyPool(level)]));
+const focusPrompts=new Set(focusNotes.map(n=>hu(n[2])+'의 뜻은?'));
+fullVocabularyPools.core=fullVocabularyPools.all.filter(q=>focusPrompts.has(q.prompt));
 const mockSections = [
   ['헝→한 문장번역', passages.flatMap(item=>item[3].map((sentence,i)=>
     makeQuestion(item,'헝→한 문장번역',hu(sentence),null,[],item[4][i])))],
@@ -417,6 +434,7 @@ function mockScenes() {
       ['utána '+friend,'találkozom','',['találkozol','találkozik','találkoznak'],'találkozik의 1인칭 단수 현재'],
       '나는 '+ko+'에 참여하고 나서 '+kr+'와 만난다.');
   }
+  addPracticeScenes(add);
   return scenes;
 }
 
@@ -461,7 +479,7 @@ function generatedMockQuestion(scene,type,workbook,hard) {
   }
   const blanks=hard?[a[1],b[1]]:[a[1]];
   const prompt=hard?capital(clause(a,'___'))+', '+clause(b,'___')+'.':capital(clause(a,'___'))+', '+clause(b)+'.';
-  return {...makeQuestion(item,mockSections[type][0],hu(prompt),blanks.join(' / '),[],sentence),blanks};
+  return {...makeQuestion(item,mockSections[type][0],hu(prompt)+'<br><small>'+escape(ko)+'</small>',blanks.join(' / '),[],sentence),blanks};
 }
 
 const recentMockKey='magyarok-last-generated-mock';
@@ -473,9 +491,23 @@ function generateMockExam(config) {
   const levels=workbook||config.level==='all'?['A1','A2']:[config.level];
   const scenes=mockScenes();
   const usedScenes=new Set();
+  const readingPool=passages.filter(p=>isWorkbook(p)===workbook).flatMap(p=>p[3].map((sentence,i)=>({p,sentence,ko:p[4][i]})));
+  const usedLines=new Set();
   const usedPrompts=new Set();
   const questions=mockSections.slice(0,config.count/10).flatMap((_,type)=>shuffled(levels.flatMap(level=>{
     const fresh=[], repeats=[];
+    if(type<2){
+      const lines=shuffled(readingPool.filter(r=>r.p[0]===level&&!usedLines.has(r.sentence)));
+      for(const line of lines){
+        const {p,sentence,ko}=line;
+        const prompt=type===0?hu(sentence):escape(ko);
+        if(usedPrompts.has(prompt)||recentMock.has(prompt)||fresh.some(x=>x.question.prompt===prompt)) continue;
+        if(hard&&sentence.split(' ').length<7) continue;
+        fresh.push({scene:line,question:makeQuestion(p,mockSections[type][0],prompt,null,[],type===0?ko:sentence)});
+        usedLines.add(sentence);
+        if(fresh.length>=Math.ceil(3/levels.length))break;
+      }
+    }
     for(const scene of shuffled(scenes.filter(item=>item.level===level&&!usedScenes.has(item)))) {
       const question=generatedMockQuestion(scene,type,workbook,hard);
       if(usedPrompts.has(question.prompt)||fresh.some(entry=>entry.question.prompt===question.prompt)||repeats.some(entry=>entry.question.prompt===question.prompt)) continue;
@@ -493,7 +525,7 @@ function generateMockExam(config) {
 }
 function poolFor(mode,config,draw=false) {
   if(mode==='exam') {
-    const words=config.count==='all'?fullVocabularyPools[config.level]:config.level==='all'?uniqueBank:bank.filter(q=>q.level===config.level);
+    const words=config.count==='all'||config.level==='core'?fullVocabularyPools[config.level]:config.level==='all'?uniqueBank:bank.filter(q=>q.level===config.level);
     return draw&&config.random?shuffled(words):words;
   }
   const workbook=config.level==='workbook';
@@ -531,14 +563,14 @@ function toolbar(route, withSearch = true) {
   const s=settings[route];
   const sourceItems=route==='vocab'&&s.focus!=='all'?focusNotes.filter(item=>!s.focus||s.focus==='core'||focusOf(item).topic===s.focus):data[route];
   const items=sourceItems.flatMap(item=>item.refs??[item]).filter(item=>(s.level==='all'||s.level===item[0])&&matchesSource(item,s.source));
-  const sortedPages=(route==='vocab'||route==='writing'?items.sort((a,b)=>a[0].localeCompare(b[0])||bookSource(a).localeCompare(bookSource(b))||a[1]-b[1]):items);
-  const pages=[...new Map(sortedPages.flatMap(item=>itemPages(item).map(page=>[pageKey(item,page),[pageKey(item,page),(s.level==='all'?item[0]+' ':'')+(route==='vocab'||route==='writing'?bookSource(item)+' ':'')+page+'쪽']]))).values()];
+  const sortedPages=(route==='vocab'||route==='reading'||route==='writing'?items.sort((a,b)=>a[0].localeCompare(b[0])||bookSource(a).localeCompare(bookSource(b))||a[1]-b[1]):items);
+  const pages=[...new Map(sortedPages.flatMap(item=>itemPages(item).map(page=>[pageKey(item,page),[pageKey(item,page),(s.level==='all'?item[0]+' ':'')+(route==='vocab'||route==='reading'||route==='writing'?bookSource(item)+' ':'')+page+'쪽']]))).values()];
   const label=route==='grammar'?'저장한 문법':'학습 상태';
   return '<form class="panel toolbar" id="filter">'+
     (withSearch?'<input id="query" type="search" aria-label="내용 검색" placeholder="'+routes[route][0]+' · 내용 검색" value="'+escape(s.query)+'">':'')+
     (route==='vocab'?'<label>학습 범위 <select data-filter="focus">'+asOptions([['core','시험 핵심 전체'],...focusGroups.map(([name])=>[name,name]),['all','전체 어휘']],s.focus||'core')+'</select></label>':'')+
     '<label>교재 <select data-filter="level">'+asOptions(levelOptions,s.level)+'</select></label>'+
-    (route==='grammar'?'<label>자료 <select data-filter="source">'+asOptions([['all','전체 자료'],['주교재','주교재'],['문법교재','문법교재']],s.source||'all')+'</select></label>':'')+
+    (['grammar','reading','writing'].includes(route)?'<label>자료 <select data-filter="source">'+asOptions([['all','전체 자료'],['주교재','주교재'],['문법교재','문법교재']],s.source||'all')+'</select></label>':'')+
     (route==='grammar'?'':'<label>인쇄 쪽수 <select data-filter="page">'+asOptions([['all','전체 쪽수'],...pages],s.page)+'</select></label>')+
     (route==='vocab'||route==='grammar'?'<label>'+label+' <select data-filter="status">'+asOptions(route==='grammar'?[['all','전체'],['saved','저장함']]:[['all','전체'],['saved','암기함'],['todo','미암기']],s.status)+'</select></label>':'')+
     (route==='writing'?'<label>연습 유형 <select data-filter="type">'+asOptions([['all','전체'],...[...new Set(writing.map(x=>x[2]))].map(v=>[v,v])],s.type||'all')+'</select></label>':'')+
@@ -577,18 +609,18 @@ function readingScreen() {
   const lines = (arr,lang)=>'<ol class="reading-lines">'+arr.map((t,i)=>'<li class="row"><span class="num">'+(i+1)+'</span><span lang="'+lang+'">'+escape(t)+'</span></li>').join('')+'</ol>';
   const guide=['단어','어형','문장 구조'].map((x,i)=>'<div><h3>'+x+'</h3>'+row(item[5][i])+'</div>').join('');
   return toolbar('reading')+'<div class="stack">'+
-    panel(escape(item[2]),'<div class="metadata">'+ref(item)+' · '+practiceTag+'</div><p>'+items.map(entry=>button(escape(entry[2]),'pick',entry===item?'active':'','data-value="'+escape(keyFor(entry))+'"')).join(' ')+'</p>')+
+    panel(escape(item[2]),'<div class="metadata">'+ref(item)+' · '+practiceTag+'</div><label>지문 선택 <select data-filter="readingPick" style="max-width:100%">'+asOptions(items.map(x=>[keyFor(x),x[2]]),keyFor(item))+'</select></label>')+
     '<div class="columns">'+panel('헝가리어 연습 지문','<div class="'+(bigText?'bigtext':'')+'">'+lines(item[3],'hu')+'</div>')+
     panel('한국어 해석',(s.tab===1?'<textarea id="translation" aria-label="내 번역" placeholder="먼저 직접 번역해 보세요.">'+escape(translationDrafts[keyFor(item)])+'</textarea>':'')+
     button(translation?'해석 숨기기':'해석 보기','translation','primary','aria-expanded="'+translation+'"')+
     (translation?'<div class="'+(bigText?'bigtext':'')+'">'+lines(item[4],'ko')+'</div>':row('헝가리어 지문을 먼저 읽어 보세요.')))+'</div>'+
-    '<details class="panel block" open><summary>'+icon('list')+' 문장 살펴보기</summary><div class="home-grid">'+guide+'</div></details></div>'+pager(items,item,'본문');
+    '<details class="panel block" open><summary>'+icon('list')+' 문장 살펴보기</summary><div class="home-grid">'+guide+'</div></details>'+panel('내용 확인',row(item[6])+'<details><summary>정답 보기</summary>'+row(item[7])+'</details>')+'</div>'+pager(items,item,'본문');
 }
 function writingScreen() {
   const {items,item}=current('writing');
-  if(!item) return toolbar('writing',false)+panel('쓰기 연습',row('해당하는 연습이 없습니다.'));
+  if(!item) return toolbar('writing')+panel('쓰기 연습',row('해당하는 연습이 없습니다.'));
   const draft=progress.drafts[keyFor(item)]??{text:'',checks:[],done:false};
-  return toolbar('writing',false)+'<div class="columns writing">'+panel(icon('pen')+' 직접 번역하기',
+  return toolbar('writing')+'<div class="columns writing">'+panel(icon('pen')+' 직접 번역하기',
     '<div class="row"><span class="tag">문제</span><strong>'+escape(item[3])+'</strong></div><p class="metadata">'+ref(item)+' · '+escape(item[2])+'</p>'+
     '<textarea id="draft" lang="'+item[7]+'" placeholder="'+(item[7]==='hu'?'헝가리어로 번역하세요.':'한국어로 번역하세요.')+'" aria-label="내 답안" rows="10">'+escape(draft.text)+'</textarea>'+
     '<p class="metadata count" id="count">'+[...draft.text].length+'자</p><div class="actions">'+button('임시 저장','draft-save')+btn('✓ 작성 완료','draft-done')+'</div><p class="metadata" id="draft-status">'+(draft.done?'작성 완료':draft.text?'이 브라우저에 임시 저장됨':'')+'</p>')+
@@ -597,9 +629,9 @@ function writingScreen() {
     panel(icon('check')+' 스스로 점검하기',item[6].split('|').map((x,i)=>'<label class="row"><input type="checkbox" data-check="'+i+'" '+(draft.checks.includes(i)?'checked':'')+'>'+escape(x)+'</label>').join(''))+'</div></div>'+pager(items,item,'문제');
 }
 function sourceScreen() {
-  const matches=library.filter(item=>item.slice(1,3).join(' ').toLowerCase().includes(sourceQuery.toLowerCase()));
+  const matches=library.filter(item=>[...item.slice(1,3),...passages.filter(p=>item[0]===p[0].toLowerCase()+'-'+(p.source||'book')).map(p=>p[2]),...textbookReview.filter(r=>item[0]===r[0].toLowerCase()+'-'+r[2]).map(r=>r.slice(3,6).join(' '))].join(' ').toLowerCase().includes(sourceQuery.toLowerCase()));
   const cards=matches.map(item=>'<div class="row"><div><strong>'+escape(item[1])+'</strong><div class="metadata">'+escape(item[2])+'</div></div></div>').join('');
-  return '<form class="panel toolbar" id="source-filter"><input id="source-query" type="search" aria-label="자료 검색" placeholder="교재 또는 답지 검색" value="'+escape(sourceQuery)+'"><button class="primary">찾기</button></form>'+
+  return '<form class="panel toolbar" id="source-filter"><input id="source-query" type="search" aria-label="자료 검색" placeholder="교재·답지·학습 주제 검색" value="'+escape(sourceQuery)+'"><button class="primary">찾기</button></form>'+
     panel(icon('file')+' 교재와 답지', '<p>기기에 저장한 PDF를 선택해 열 수 있습니다.</p><button type="button" class="primary" id="open-local-pdf">내 PDF 열기</button><input class="sr" id="local-pdf" type="file" accept="application/pdf,.pdf" tabindex="-1" aria-label="PDF 선택"><p id="local-pdf-status" class="metadata" role="status"></p>'+ (cards || row('검색 결과가 없습니다.')));
 }
 function homeScreen() {
@@ -609,7 +641,7 @@ function homeScreen() {
   const done=writing.filter(item=>progress.drafts[keyFor(item)]?.done).length;
   return '<div class="stack">'+panel('헝가리어 시험 대비','<p class="home-intro">A1+ 후반과 A2+ 1장의 헝가리어를 어휘, 문법, 독해와 쓰기로 복습하세요.</p><div class="home-grid">'+links+'</div>')+
     '<div class="columns">'+panel('시험 범위',row('A1 주교재 · 인쇄 154쪽부터 끝까지')+row('A1 문법교재 · 인쇄 94쪽부터 끝까지')+row('A2 주교재 · 인쇄 30쪽까지')+row('A2 문법교재 · 인쇄 22쪽까지'))+
-    panel('내 학습 기록',row('암기 단어 '+words+' / '+vocabNotes.length)+row('저장한 문법 '+rules+' / '+grammar.length)+row('완료한 쓰기 '+done+' / '+writing.length)+row('응시한 모의고사 '+progress.history.filter(h=>h.mode==='mock').length+'회')+row('응시한 단어시험 '+progress.history.filter(h=>h.mode==='exam').length+'회'))+'</div></div>';
+    panel('내 학습 기록',row('핵심 어휘 '+focusNotes.filter(n=>progress.vocab[keyFor(n)]).length+' / '+focusNotes.length)+row('암기 단어 '+words+' / '+vocabNotes.length)+row('저장한 문법 '+rules+' / '+grammar.length)+row('완료한 쓰기 '+done+' / '+writing.length)+row('응시한 모의고사 '+progress.history.filter(h=>h.mode==='mock').length+'회')+row('응시한 단어시험 '+progress.history.filter(h=>h.mode==='exam').length+'회'))+'</div></div>';
 }
 function examHistory(mode) {
   const entries=progress.history.filter(h=>h.mode===mode || (mode==='mock'&&!h.mode));
@@ -627,6 +659,7 @@ function examSettings() {
   const presetLimit=mock?eligible.length:poolFor(mode,{...config,count:10}).length;
   const scopeOptions=[['all','A1 154쪽~끝 · A2 ~30쪽'],...levelOptions.slice(1)];
   if(!mock) scopeOptions[0][1]='A1·A2 주교재 및 문법교재';
+  if(!mock) scopeOptions.push(['core','어휘 노트 · 시험 핵심 '+focusNotes.length+'개']);
   if(mock) scopeOptions.push(['workbook',workbookMockLabel]);
   const setup='<div class="'+(mock?'mock-form':'inset')+'">'+
     '<div class="setting-row"><label class="tag" for="exam-level">출제 범위</label><select id="exam-level" data-exam="level">'+asOptions(scopeOptions,config.level)+'</select></div>'+
@@ -641,7 +674,7 @@ function examSettings() {
     return tabBar+'<div class="stack">'+(tab===1?history:panel(icon('settings')+' 시험 설정',setup,'mock-settings')+summary+panel('문항 구성',mockSections.slice(0,count/10).map(([label],i)=>row((i*10+1)+'~'+((i+1)*10)+'번 · '+label)).join(''),'mock-outline')+history)+'</div>';
   }
   const sample=preview?'<div class="inset"><p>'+preview.prompt+'</p><p class="metadata">한국어 뜻을 직접 입력하세요. 등록된 동의어도 정답으로 인정됩니다.</p></div>':row('출제할 어휘가 없습니다.');
-  const fullNote=config.count==='all'?'<p>전체는 선택한 레벨의 교재 어휘를 기본형 기준으로 한 번씩 출제합니다. 검토용 뜻이 붙은 문항은 답을 적고 제출 후 직접 확인할 수 있습니다.</p>':'';
+  const fullNote=config.count==='all'&&config.level==='core'?row('핵심 어휘 '+focusNotes.length+'개를 한 번씩 출제합니다.'):config.count==='all'?'<p>전체는 선택한 레벨의 교재 어휘를 기본형 기준으로 한 번씩 출제합니다. 검토용 뜻이 붙은 문항은 답을 적고 제출 후 직접 확인할 수 있습니다.</p>':'';
   return '<div class="stack"><div class="columns">'+panel(icon('settings')+' 시험 설정',setup+fullNote)+panel(icon('book')+' 시험 미리보기',sample)+'</div>'+summary+panel(icon('file')+' 최근 시험 기록',examHistory(mode))+'</div>';
 }
 function examScreen() {
@@ -735,7 +768,7 @@ function markExam(mode=screen) {
   const correct=questions.reduce((n,q,i)=>n+Number(isExamAnswerCorrect(q,answers[i])),0);
   state.result={questions,answers,correct,scored,manual:questions.length-scored};
   const scope=state.config.level;
-  progress.history.unshift({mode,date:new Intl.DateTimeFormat('ko-KR').format(new Date()),level:scope==='workbook'?workbookMockLabel:scope==='all'?'A1·A2':scope,difficulty:exam.difficulty,written:mode==='exam',total:questions.length,correct,scored,manual:state.result.manual});
+  progress.history.unshift({mode,date:new Intl.DateTimeFormat('ko-KR').format(new Date()),level:scope==='workbook'?workbookMockLabel:scope==='core'?'시험 핵심':scope==='all'?'A1·A2':scope,difficulty:exam.difficulty,written:mode==='exam',total:questions.length,correct,scored,manual:state.result.manual});
   save();
   state.attempt=null;
   if(screen===mode) {render();window.scrollTo(0,0);}
@@ -779,7 +812,7 @@ window.addEventListener('keydown',e=>{
 });
 root.addEventListener('submit',e=>{
   e.preventDefault();
-  if(e.target.id==='filter') {const s=settings[screen];s.query=document.querySelector('#query')?.value??'';s.selected=null;}
+  if(e.target.id==='filter') {translation=false;showAnswer=false;cardBack=false;const s=settings[screen];s.query=document.querySelector('#query')?.value??'';s.selected=null;}
   if(e.target.id==='source-filter') sourceQuery=document.querySelector('#source-query').value;
   render();
 });
@@ -795,6 +828,7 @@ root.addEventListener('change',e=>{
   if(filter) {
     if(screen==='writing') preserveDraft();
     const s=settings[screen];
+    if(filter==='readingPick'){s.selected=t.value;translation=false;render();return;}
     s[filter]=t.value; s.selected=null; s.query=document.querySelector('#query')?.value??s.query;
     if(filter==='focus') s.page='all';
     if(filter==='level'||filter==='source') s.page='all';
