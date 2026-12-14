@@ -83,16 +83,22 @@ const mockSections = [
   })],
   ['빈칸 채우기', drills.map(item=>makeQuestion(item,'빈칸 채우기',hu(item[2]),item[3],item.slice(3)))],
 ];
-function poolFor(mode,config) {
+function poolFor(mode,config,draw=false) {
   if(mode==='exam') {
     const words=bank.filter(q=>config.level==='all'||q.level===config.level);
-    return config.random?shuffled(words):words;
+    return draw&&config.random?shuffled(words):words;
   }
   return mockSections.flatMap(([,questions])=>{
-    if(config.level!=='all') return questions.filter(q=>q.level===config.level).slice(0,10);
-    return ['A1','A2'].flatMap(level=>questions.filter(q=>q.level===level).slice(0,5));
+    const levels=config.level==='all'?['A1','A2']:[config.level];
+    const selected=levels.flatMap(level=>{
+      const candidates=questions.filter(q=>q.level===level);
+      return (draw?shuffled(candidates):candidates).slice(0,10/levels.length);
+    });
+    return draw?shuffled(selected):selected;
   });
 }
+const examCounts = {exam:[10,20,30,'all'],mock:[30,40,50]};
+const examCount = (config,available) => config.count==='all'?available:Math.min(config.count,available);
 function selectedItems(route) {
   const s=settings[route];
   return data[route].filter(item=>(s.level==='all'||s.level===item[0])
@@ -198,14 +204,14 @@ function examSettings() {
   const mode=screen;
   const mock=mode==='mock';
   const {config,tab}=examStates[mode];
-  const eligible=poolFor(mode,{...config,random:false});
+  const eligible=poolFor(mode,config);
   const preview=eligible.find(q=>q.options.length);
-  const counts=mock?[30,40,50]:[10,20,30];
-  const count=Math.min(config.count,eligible.length);
+  const counts=examCounts[mode];
+  const count=examCount(config,eligible.length);
   const scopeOptions=[['all','A1 154쪽~끝 · A2 ~30쪽'],...levelOptions.slice(1)];
   const setup='<div class="'+(mock?'mock-form':'inset')+'">'+
     '<div class="setting-row"><label class="tag" for="exam-level">출제 범위</label><select id="exam-level" data-exam="level">'+asOptions(scopeOptions,config.level)+'</select></div>'+
-    '<div class="setting-row"><span class="tag">문항 수</span><div class="choices exam-counts">'+counts.map(x=>'<label><input type="radio" name="number" data-exam="count" value="'+x+'" '+(config.count===x?'checked':'')+(x>eligible.length?' disabled':'')+'><span>'+x+'문항</span></label>').join('')+'</div></div>'+
+    '<div class="setting-row"><span class="tag">문항 수</span><div class="choices exam-counts'+(mock?'':' vocab-counts')+'">'+counts.map(x=>'<label><input type="radio" name="number" data-exam="count" value="'+x+'" '+(config.count===x?'checked':'')+((x==='all'?!eligible.length:x>eligible.length)?' disabled':'')+'><span>'+(x==='all'?'전체':x+'문항')+'</span></label>').join('')+'</div></div>'+
     '<div class="setting-row"><label class="tag" for="exam-minutes">제한 시간</label><select id="exam-minutes" data-exam="minutes">'+asOptions([[0,'제한 없음'],[10,'10분'],[20,'20분'],[30,'30분'],[45,'45분'],[60,'60분']],config.minutes)+'</select></div>'+
     (mock?'':'<div class="setting-row"><span class="tag">문제 순서</span><label class="choices switch"><input type="checkbox" role="switch" data-exam="random" '+(config.random?'checked':'')+'><span>무작위 출제</span></label></div>')+'</div>';
   const summary='<section class="panel block exam-start"><div><strong class="tag">선택한 설정</strong> <span class="exam-summary">'+count+'문항 · '+(config.minutes?config.minutes+'분':'제한 없음')+(mock?'':' · '+(config.random?'무작위 출제':'기본 순서'))+'</span></div>'+btn('시험 시작','start',count?'':'disabled')+'</section>';
@@ -293,11 +299,12 @@ function markExam(mode=screen) {
 function beginExam() {
   const mode=screen;
   const state=examStates[mode], config=state.config;
-  const chosen=poolFor(mode,config).slice(0,config.count);
+  const pool=poolFor(mode,config,true);
+  const chosen=pool.slice(0,examCount(config,pool.length));
   if(!chosen.length) return;
   const questions=chosen.map((q,i)=>{
     const offset=i % Math.max(q.options.length,1);
-    return {...q,options:config.random?shuffled(q.options):q.type==='틀린 곳 찾기'?q.options:[...q.options.slice(offset),...q.options.slice(0,offset)]};
+    return {...q,options:q.type==='틀린 곳 찾기'?q.options:mode==='mock'||config.random?shuffled(q.options):[...q.options.slice(offset),...q.options.slice(0,offset)]};
   });
   const exam={questions,index:0,answers:[],deadline:config.minutes?Date.now()+config.minutes*60000:0};
   state.attempt=exam;
@@ -351,10 +358,10 @@ root.addEventListener('change',e=>{
   if(t.dataset.exam) {
     const prop=t.dataset.exam;
     const {config}=examStates[screen];
-    config[prop]=prop==='random'?t.checked:prop==='level'?t.value:Number(t.value);
+    config[prop]=prop==='random'?t.checked:prop==='level'||t.value==='all'?t.value:Number(t.value);
     if(prop==='level') {
-      const available=poolFor(screen,{...config,random:false}).length;
-      const sizes=screen==='mock'?[30,40,50]:[10,20,30];
+      const available=poolFor(screen,config).length;
+      const sizes=examCounts[screen];
       if(config.count>available) config.count=sizes.filter(size=>size<=available).at(-1)??sizes[0];
     }
     render();

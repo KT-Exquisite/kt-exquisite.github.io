@@ -85,6 +85,10 @@ const passages = [
 ["A2",29,"춤추는 사람들",["Az előtérben Vica és Benedek táncol.","Lea fotómodell. Most Zsolttal táncol.","Róbertet leginkább a motorok érdeklik."],["앞쪽에서는 비처와 베네데크가 춤을 춘다.","레어는 사진 모델이다. 지금 졸트와 춤을 춘다.","로베르트는 오토바이에 가장 관심이 있다."],["előtérben · 전경에","Zsolttal · 졸트와","Róbertet · 사람 이름의 목적격"],"레어는 누구와 춤추나요?","졸트"],
 ];
 const translationPairs = [
+  ['arrival', 'A1', 164, 'Január óta itt lakom.', '나는 1월부터 여기서 살고 있다.', 'óta · ~부터', '시작 시점에 óta를 썼다.'],
+  ['table-position', 'A1', 182, 'A lámpa az asztal fölött van.', '등은 탁자 위쪽에 있다.', 'fölött · ~의 위쪽에', '기준 명사 뒤에 fölött를 썼다.'],
+  ['university-study', 'A2', 13, 'Az egyetemen tanulok.', '나는 대학교에서 공부한다.', 'egyetemen · 대학에서', '장소 접미사와 1인칭 동사형을 확인했다.'],
+  ['green-eyes', 'A2', 26, 'A húgom zöld szemű.', '내 여동생은 눈이 초록색이다.', 'zöld szemű · 초록색 눈을 가진', 'húgom의 소유형과 szemű의 철자를 확인했다.'],
   ['zita', 'A1', 156, 'A szakdolgozatomat írom.', '나는 졸업 논문을 쓰고 있다.', 'szakdolgozat · 졸업 논문', '소유 접미사와 목적격 -t를 확인했다.'],
   ['missing', 'A1', 156, 'Hiányzik a magyar kenyér.', '헝가리 빵이 그립다.', 'hiányzik · 그립다', '그리움의 대상이 주어라는 점을 확인했다.'],
   ['pronunciation', 'A1', 158, 'A kiejtés nehéz.', '발음이 어렵다.', 'kiejtés · 발음', '3인칭 현재 형용사 서술에서 van을 생략했다.'],
@@ -111,6 +115,8 @@ const writing = translationPairs.flatMap(([id,level,page,hungarian,korean,hint,c
   [level,page,'헝→한',hungarian,hint,korean,check+'|한국어로 자연스럽게 옮겼다.','ko',id+'/hu-ko'],
 ]);
 const drills = [
+["A2",15,"Réka fordítással ___. (foglalkozik, 현재)","foglalkozik","foglalkozom","foglalkoztok","foglalkoznak"],
+["A2",20,"A garázsban állnak az ___. (autó, 나의, 여러 대)","autóim","autóm","autóid","autóink"],
 ["A1",154,"Ezt a könyvet minden este ___. (olvas, én)","olvasom","olvasok","olvasol","olvasni"],
 ["A1",156,"Nekem nagyon ___ a családom.","hiányzik","hiányzanak","hiányzol","hiányzom"],
 ["A1",168,"Lia jól ismeri ___. (ő)","őt","ő","engem","téged"],
@@ -141,28 +147,36 @@ const drills = [
 
 // Each row provides an error-identification sentence and its correction.
 const errorItems = [
+["A1",164,"Én|január óta|itt|laksz.","laksz.","Én január óta itt lakom."],
+["A1",170,"Tegnap|még|nincs|autóm.","nincs","Tegnap még nem volt autóm."],
+["A2",18,"Pétert|nagyon|érdekli|a sportok.","érdekli","Pétert nagyon érdeklik a sportok."],
+["A2",20,"Nekem|vannak|régi|könyved.","könyved.","Nekem vannak régi könyveim."],
 ["A1",154,"Én|ezt a könyvet|olvasok|este.","olvasok","Én ezt a könyvet olvasom este."],
-["A1",157,"Mi|most|oroszul|tanulok.","tanulok","Mi most oroszul tanulunk."],
+["A1",157,"Mi|most|oroszul|tanulok.","tanulok.","Mi most oroszul tanulunk."],
 ["A1",168,"Lia|jól|ismeri|engem.","ismeri","Lia jól ismer engem."],
 ["A1",169,"Ez|a mi|kutyátok|itt.","kutyátok","Ez a mi kutyánk itt."],
 ["A1",170,"Nekem|ma|nem van|autóm.","nem van","Nekem ma nincs autóm."],
 ["A1",172,"Én|tegnap este|teát|ittál.","ittál.","Én tegnap este teát ittam."],
 ["A1",173,"A születésnapom|május|elseje|van.","elseje","A születésnapom május elsején van."],
 ["A1",174,"Én|holnap|várom|benneteket.","várom","Én holnap várlak benneteket."],
-["A1",179,"Annáék|ma|otthon|marad.","marad","Annáék ma otthon maradnak."],
+["A1",179,"Annáék|ma|otthon|marad.","marad.","Annáék ma otthon maradnak."],
 ["A1",185,"A bögréket|mi|kiviszük|a konyhába.","kiviszük","A bögréket mi kivisszük a konyhába."],
 ["A2",13,"Egy|multinacionális|cégban|dolgozik.","cégban","Egy multinacionális cégnél dolgozik."],
 ["A2",14,"Te|gyakran|nézsz|tévét.","nézsz","Te gyakran nézel tévét."],
 ["A2",15,"Én|fordítást|foglalkozom|mindennap.","fordítást","Én fordítással foglalkozom mindennap."],
 ["A2",18,"Annát|nagyon|érdekli|a filmek.","érdekli","Annát nagyon érdeklik a filmek."],
-["A2",19,"Szeretem|a|magyar|történelemt.","történelemt","Szeretem a magyar történelmet."],
+["A2",19,"Szeretem|a|magyar|történelemt.","történelemt.","Szeretem a magyar történelmet."],
 ["A2",20,"Neked|vannak|magyar|barátod?","barátod?","Neked vannak magyar barátaid?"],
-["A2",22,"A szüleim|most|Szegeden|lakik.","lakik","A szüleim most Szegeden laknak."],
+["A2",22,"A szüleim|most|Szegeden|lakik.","lakik.","A szüleim most Szegeden laknak."],
 ["A2",26,"Az|a barna|haj|lány Zsuzsi.","haj","Az a barna hajú lány Zsuzsi."],
 ["A2",27,"A|fehér|ing|férfi ott áll.","ing","A fehér inges férfi ott áll."],
 ["A2",28,"Ez|a könyv|az enyémek|itt.","az enyémek","Ez a könyv az enyém itt."],
 ];
 const grammarItems = [
+["A1",164,"‘9월부터 지금까지’의 시작 시점을 나타내는 표현은?","szeptember óta","szeptemberig","szeptemberben","szeptemberre"],
+["A1",168,"‘나를’에 해당하는 인칭대명사 형태는?","engem","én","nekem","velem"],
+["A2",15,"‘나는 음악을 다룬다’라는 뜻이 되도록 foglalkozom에 붙이는 표현은?","zenével","zenét","zenéhez","zenétől"],
+["A2",20,"‘네 친구들’에 해당하는 표현은?","barátaid","barátod","barátaim","barátaink"],
 ["A1",154,"어떤 목적어에는 정활용을 쓰나요?","ezt a könyvet","egy könyvet","három könyvet","valamit"],
 ["A1",157,"semmit을 목적어로 쓸 때 어떤 활용을 쓰나요?","부정 활용","정활용","-lak/-lek 활용","과거형"],
 ["A1",168,"3인칭 단수 ‘그를/그녀를’에 해당하는 목적격은?","őt","ő","Önt","vele"],

@@ -16,6 +16,7 @@
 .mock-form .setting-row>.tag{padding:.65rem .5rem}
 .mock-form select{width:100%;border-color:#db9ba5;font-weight:700}
 .exam-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem}
+.exam-counts.vocab-counts{grid-template-columns:repeat(4,minmax(0,1fr))}
 .exam-counts label{position:relative;justify-content:center;min-height:43px;border:1px solid var(--line);border-radius:12px;background:#fffefd;text-align:center;font-weight:800;padding:.4rem}
 .exam-counts input,.switch input{position:absolute;opacity:0}
 .exam-counts label:has(input:checked){background:#a95910;color:#fff;border-color:transparent}
