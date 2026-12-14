@@ -1,6 +1,6 @@
 const routes = {
   home: ["학습 홈","home"], vocab: ["어휘 노트","book"], grammar: ["문법 노트","layers"],
-  reading: ["독해·번역","book"], writing: ["쓰기 연습","pen"], exam: ["단어시험","check"], mock: ["모의고사","check"], sources: ["자료 찾기","file"]
+  reading: ["독해·번역","book"], writing: ["쓰기 연습","pen"], exam: ["단어카드","layers"], mock: ["모의고사","check"], sources: ["자료 찾기","file"]
 };
 const shapes = {
   home:'<path d="m2 11 10-8 10 8M5 10v11h5v-6h4v6h5V10"/>',
@@ -715,7 +715,7 @@ function homeScreen() {
   const done=writing.filter(item=>progress.drafts[keyFor(item)]?.done).length;
   return '<div class="stack">'+panel('헝가리어 시험 대비','<p class="home-intro">A1+ 후반과 A2+ 1장의 헝가리어를 어휘, 문법, 독해와 쓰기로 복습하세요.</p><div class="home-grid">'+links+'</div>')+
     '<div class="columns">'+panel('시험 범위',row('A1 주교재 · 인쇄 154쪽부터 끝까지')+row('A1 문법교재 · 인쇄 94쪽부터 끝까지')+row('A2 주교재 · 인쇄 30쪽까지')+row('A2 문법교재 · 인쇄 22쪽까지'))+
-    panel('내 학습 기록',row('핵심 어휘 '+focusNotes.filter(n=>progress.vocab[keyFor(n)]).length+' / '+focusNotes.length)+row('암기 단어 '+words+' / '+vocabNotes.length)+row('저장한 문법 '+rules+' / '+grammar.length)+row('완료한 쓰기 '+done+' / '+writing.length)+row('응시한 모의고사 '+progress.history.filter(h=>h.mode==='mock').length+'회')+row('응시한 단어시험 '+progress.history.filter(h=>h.mode==='exam').length+'회'))+'</div></div>';
+    panel('내 학습 기록',row('핵심 어휘 '+focusNotes.filter(n=>progress.vocab[keyFor(n)]).length+' / '+focusNotes.length)+row('암기 단어 '+words+' / '+vocabNotes.length)+row('저장한 문법 '+rules+' / '+grammar.length)+row('완료한 쓰기 '+done+' / '+writing.length)+row('응시한 모의고사 '+progress.history.filter(h=>h.mode==='mock').length+'회')+row('이전 단어시험 기록 '+progress.history.filter(h=>h.mode==='exam').length+'회'))+'</div></div>';
 }
 function examHistory(mode) {
   const entries=progress.history.filter(h=>h.mode===mode || (mode==='mock'&&!h.mode));
@@ -785,12 +785,76 @@ function timeLeft(exam) {
   const seconds=Math.max(0,Math.ceil((exam.deadline-Date.now())/1000));
   return [Math.floor(seconds/60),seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
 }
+const deck={page:0,size:12,backs:new Set(),order:null};
+function deckItems(){
+ const items=selectedItems('vocab');
+ if(deck.order)items.sort((a,b)=>deck.order.get(keyFor(a))-deck.order.get(keyFor(b)));
+ return items;
+}
+function resetDeck(){
+ deck.page=0;
+ deck.backs.clear();
+}
+function cardScreen(){
+ const items=deckItems(),count=items.length;
+ const pages=Math.ceil(count/deck.size);
+ deck.page=Math.max(0,Math.min(deck.page,pages-1));
+ const start=deck.page*deck.size;
+ const shown=items.slice(start,start+deck.size);
+ const controls=toolbar('vocab').replace('어휘 노트 ·','단어카드 ·');
+ if(!count)return controls+panel('단어카드',row('조건에 맞는 단어가 없습니다.')+button('필터 초기화','deck-reset'));
+ const allBack=shown.every(x=>deck.backs.has(keyFor(x)));
+ const cards=shown.map((item,i)=>{
+  const id=keyFor(item),back=deck.backs.has(id),saved=!!progress.vocab[id];
+  const attr='data-value="'+escape(id)+'"';
+  return '<article class="panel study-card'+(back?' turned':'')+'">'+
+   '<header><small>'+(start+i+1)+' · '+escape(focusOf(item)?.topic||ref(item.refs[0]))+'</small>'+
+   button(saved?'✓ 암기함':'암기 표시','deck-save','',attr+' aria-pressed="'+saved+'"')+'</header>'+
+   button('<strong lang="'+(back?'ko':'hu')+'">'+escape(back?item[3]:item[2])+'</strong><small>'+(back?'단어 보기':'뜻 보기')+'</small>','deck-flip','card-face',attr+' aria-pressed="'+back+'"')+
+   '<footer>'+button(icon('sound'),'deck-speak','',attr+' aria-label="단어 듣기"')+
+   '<a href="#vocab" data-action="deck-note" '+attr+'>어휘 노트 ↗</a></footer></article>';
+ }).join('');
+ const pager='<div class="actions deck-nav">'+button('이전','deck-prev','',deck.page?'':'disabled')+
+ '<label>페이지 <select data-deck-page>'+asOptions(Array.from({length:pages},(_,i)=>[i,i+1]),deck.page)+'</select> / '+pages+'</label>'+
+ button('다음','deck-next','primary',deck.page+1<pages?'':'disabled')+'</div>';
+ return controls+'<div class="deck-bar"><strong>'+(start+1)+'–'+(start+shown.length)+' / '+count+'개</strong>'+
+ button(allBack?'이 페이지 단어 보기':'이 페이지 뜻 보기','deck-all')+button(deck.order?'기본 순서':'섞기','deck-shuffle')+pager+'</div>'+
+ '<div class="study-grid">'+cards+'</div>'+pager;
+}
+function deckAction(action,id){
+ const items=deckItems(),item=items.find(x=>keyFor(x)===id);
+ if(action==='deck-note'){settings.vocab.selected=id;cardBack=false;return;}
+ if(action==='deck-speak'){if(item)speak(item[2]);return;}
+ if(action==='deck-save'&&item){progress.vocab[id]=!progress.vocab[id];save();}
+ if(action==='deck-flip')deck.backs.has(id)?deck.backs.delete(id):deck.backs.add(id);
+ if(action==='deck-all'){
+   const ids=items.slice(deck.page*deck.size,(deck.page+1)*deck.size).map(keyFor);
+   const hide=ids.every(key=>deck.backs.has(key));
+   for(const key of ids)hide?deck.backs.delete(key):deck.backs.add(key);
+ }
+ if(action==='deck-shuffle'){
+   deck.order=deck.order?null:new Map(shuffled(vocabNotes).map((n,i)=>[keyFor(n),i]));
+   resetDeck();
+ }
+ if(action==='deck-reset'){
+   Object.assign(settings.vocab,{query:'',level:'all',page:'all',status:'all',focus:'core',selected:null});
+   resetDeck();
+ }
+ if(action==='deck-prev'||action==='deck-next'){
+   deck.page+=action==='deck-next'?1:-1;
+   deck.backs.clear();
+ }
+ render();
+ if(action==='deck-prev'||action==='deck-next')root.querySelector('.deck-bar')?.scrollIntoView({block:'nearest'});
+ if(id)Array.from(root.querySelectorAll('[data-action="'+action+'"]')).find(el=>el.dataset.value===id)?.focus({preventScroll:true});
+}
+
 function render() {
   const [title,glyph]=routes[screen];
   document.body.classList.toggle('mock-mode',screen==='mock');
   nav.innerHTML=Object.entries(routes).filter(([k])=>k!=='sources').map(([k,[name,ic]])=>'<a href="#'+k+'" '+(screen===k?'class="active" aria-current="page"':'')+'>'+icon(ic)+' '+name+'</a>').join('');
   document.querySelector('#crumb').textContent=title;
-  const markup={home:homeScreen,vocab:()=>note('vocab'),grammar:()=>note('grammar'),reading:readingScreen,writing:writingScreen,exam:examScreen,mock:examScreen,sources:sourceScreen}[screen]();
+  const markup={home:homeScreen,vocab:()=>note('vocab'),grammar:()=>note('grammar'),reading:readingScreen,writing:writingScreen,exam:cardScreen,mock:examScreen,sources:sourceScreen}[screen]();
   const shownRange=screen==='mock'&&examStates.mock.config.level==='workbook'?workbookMockLabel:rangeText;
   root.innerHTML='<div class="page-title"><h1>'+icon(glyph)+' '+title+'</h1>'+(screen==='grammar'?'':'<span class="scope"><b>범위</b>'+shownRange+'</span>')+'</div>'+markup;
 }
@@ -879,6 +943,7 @@ menu.addEventListener('click',()=>{
 });
 window.addEventListener('hashchange',route);
 window.addEventListener('keydown',e=>{
+  if(screen==='exam'&&e.key==='Enter'&&e.ctrlKey&&!e.isComposing&&!e.repeat){e.preventDefault();root.querySelector('[data-action=deck-next]:not(:disabled)')?.click();return;}
   if(e.key!=='Enter'||!e.ctrlKey||e.altKey||e.shiftKey||e.metaKey||e.isComposing||e.keyCode===229||e.defaultPrevented
     ||!examStates[screen]?.attempt) return;
   e.preventDefault();
@@ -886,7 +951,7 @@ window.addEventListener('keydown',e=>{
 });
 root.addEventListener('submit',e=>{
   e.preventDefault();
-  if(e.target.id==='filter') {translation=false;showAnswer=false;cardBack=false;const s=settings[screen];s.query=document.querySelector('#query')?.value??'';s.selected=null;}
+  if(e.target.id==='filter') {translation=false;showAnswer=false;cardBack=false;if(screen==='exam'||screen==='vocab')resetDeck();const s=settings[screen==='exam'?'vocab':screen];s.query=document.querySelector('#query')?.value??'';s.selected=null;}
   if(e.target.id==='source-filter') sourceQuery=document.querySelector('#source-query').value;
   render();
 });
@@ -898,10 +963,11 @@ root.addEventListener('input',e=>{
 });
 root.addEventListener('change',e=>{
   const t=e.target;
+  if(t.hasAttribute('data-deck-page')){deck.page=Number(t.value);deck.backs.clear();render();root.querySelector('.deck-bar')?.scrollIntoView({block:'nearest'});return;}
   const filter=t.dataset.filter;
   if(filter) {
     if(screen==='writing') preserveDraft();
-    const s=settings[screen];
+    if(screen==='exam'||screen==='vocab')resetDeck();const s=settings[screen==='exam'?'vocab':screen];
     if(filter==='readingPick'){s.selected=t.value;translation=false;render();return;}
     s[filter]=t.value; s.selected=null; s.query=document.querySelector('#query')?.value??s.query;
     if(filter==='focus') s.page='all';
@@ -931,6 +997,7 @@ root.addEventListener('click',e=>{
   const control=e.target.closest('[data-action]');
   if(!control) return;
   const a=control.dataset.action, value=control.dataset.value;
+  if(screen==='exam'&&a.startsWith('deck-')){deckAction(a,value);return;}
   const info=data[screen]?current(screen):null;
   if(a==='source') {openedSource=value;sourcePage=Number(control.dataset.page);render();document.querySelector('.source-view')?.scrollIntoView({block:'start'});return;}
   if(a==='start') {beginExam();return;}
