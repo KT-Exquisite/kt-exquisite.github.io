@@ -171,12 +171,55 @@ personForms('-s / -sz / -z 동사의 정활용',[
  ['visz','viszem viszed viszi visszük viszitek viszik'],
  ['néz','nézem nézed nézi nézzük nézitek nézik']
 ],['[3] olvas + ja → olvassa','[11] visz + jük → visszük · néz + jük → nézzük · főz + jük → főzzük']);
-personForms('모음이 탈락하는 동사',[
- ['érez · 부정','érzek érzel érez érzünk éreztek éreznek'],
- ['érez · 정','érzem érzed érzi érezzük érzitek érzik'],
- ['javasol · 정','javaslom javaslod javasolja javasoljuk javasoljátok javasolják']
-],['[1] javaslok / javaslom · végzek · érdeklek','[11] érdeklünk','[3] engem érdekel / őt érdekli','[33] engem érdekelnek / őket érdeklik']);
+const vowelRule=grammar.find(r=>r[2]==='모음이 탈락하는 동사');
+vowelRule[8]=keyFor(vowelRule);
+vowelRule[2]='Hangzóvesztő igék · 모음 탈락 동사';
+vowelRule[7]='모음이 탈락하는 동사 hangzoveszto hangzovesztő ragozás hangzóvesztő ragozás';
+vowelRule[3]=[
+ 'IGERAGOZÁS · hangzóvesztő igék',
+ '일부 동사는 인칭과 활용에 따라 어간의 마지막 모음이 탈락합니다. 형태 탭에서 동사를 선택하면 짧아진 어간이 주황색으로 표시됩니다.',
+ 'érez → érz-  ·  [1] érzek / érzem, [3] érez / érzi',
+ 'javasol → javasl-  ·  [11] javaslunk / javasoljuk',
+ 'érdekel → érdekl-  ·  [33] érdekelnek / érdeklik',
+ '-ol/-el, -og/-eg, -oz/-ez로 끝나는 동사에서 볼 수 있습니다. 같은 어말을 가진 모든 동사에 적용되는 규칙은 아닙니다.',
+ '정중한 표현에서 Ön은 [3], Önök은 [33]으로 활용합니다. [1]이 [2]나 [22]를 목적어로 취할 때는 -lak/-lek형을 씁니다.'
+].join('\n');
+const vowelVerbs=[
+ ['érez','느끼다','érz','érzek érzel érez érzünk éreztek éreznek','érzem érzed érzi érezzük érzitek érzik','érezlek'],
+ ['javasol','제안하다','javasl','javaslok javasolsz javasol javaslunk javasoltok javasolnak','javaslom javaslod javasolja javasoljuk javasoljátok javasolják','javasollak'],
+ ['érdekel','관심을 끌다','érdekl','érdeklek érdekelsz érdekel érdeklünk érdekeltek érdekelnek','érdeklem érdekled érdekli érdekeljük érdeklitek érdeklik','érdekellek'],
+ ['végez','마치다, 수행하다','végz','végzek végzel végez végzünk végeztek végeznek','végzem végzed végzi végezzük végzitek végzik',''],
+ ['mozog','움직이다, 운동하다','mozg','mozgok mozogsz mozog mozgunk mozogtok mozognak','',''],
+ ['énekel','노래하다','énekl','éneklek énekelsz énekel éneklünk énekeltek énekelnek','éneklem énekled énekli énekeljük éneklitek éneklik','']
+];
+vowelRule[4]=vowelVerbs.flat().join('|');
+vowelRule[5]=[
+ '[2] Érzed ezt a jó illatot? · 이 좋은 향기가 나니?',
+ '[3] Érzi ezt a jó illatot? · 이 좋은 향기가 나세요?',
+ 'Érdekel téged a zene? · 너는 음악에 관심이 있니?',
+ 'Érdekli Önt a zene? · 음악에 관심이 있으세요?',
+ 'Érdekel benneteket a zene? · 너희는 음악에 관심이 있니?',
+ '[22] Sokat mozogtok? · 너희는 운동을 많이 하니?',
+ '[33] Ezt a programot javasolják? · 여러분은 이 프로그램을 추천하시나요?',
+ '[1] Most végzem a munkámat. · 나는 지금 내 일을 하고 있다.',
+ '[2] Mit énekelsz? · 무슨 노래를 부르니?',
+ 'Annát érdeklik a filmek. · 안나는 영화에 관심이 있다.',
+ 'Engem a történelem érdekel. · 나는 역사에 관심이 있다.',
+ 'Évát érdekli a film. · 에바는 그 영화에 관심이 있다.',
+ 'Évát érdeklik a filmek. · 에바는 영화들에 관심이 있다.'
+].join('|');
+let vowelIndex=0;
+function vowelForms(){
+ const [verb,,short,indef,def,special]=vowelVerbs[vowelIndex];
+ const highlight=w=>!w?'—':w.startsWith(short)?'<b style="color:#b34b00">'+short+'</b>'+w.slice(short.length):w;
+ const lines=personCodes.map((code,i)=>'<tr><td>'+code+' · '+subjects[i]+'</td><td lang="hu">'+highlight(indef.split(' ')[i])+'</td><td lang="hu">'+highlight(def.split(' ')[i])+'</td></tr>');
+ return '<label>동사 선택 <select id="vowel-verb">'+asOptions(vowelVerbs.map(([v,k],i)=>[i,v+' · '+k]),vowelIndex)+'</select></label>'+
+ '<p class="metadata">'+verb+' → <b style="color:#b34b00">'+short+'-</b> · 모음이 탈락한 어간</p>'+
+ '<table style="width:100%;text-align:center;border-spacing:0 8px;font-size:clamp(12px,3.3vw,16px)"><thead><tr><th>인칭</th><th>부정활용</th><th>정활용</th></tr></thead><tbody>'+lines.join('')+'</tbody></table>'+
+ row(special?'[1 → 2·22] '+special:verb==='mozog'?'접두사 없이 쓰는 mozog는 부정활용만 합니다.':verb==='végez'?'[1] Egy feladatot végzek. · 과제 하나를 수행한다.':'[1] Éneklek egy dalt. · 노래 한 곡을 부른다.');
+}
 function renderForms(item){
+ if(item===vowelRule)return vowelForms();
  if(item===governmentNote)return governmentForms();
  const t=item.personTable;
  const rows=arr=>'<div class="columns">'+arr.map(row).join('')+'</div>';
@@ -846,7 +889,7 @@ function note(route) {
       '<details class="panel block extra" '+(review?'open':'')+' id="flash"><summary>'+icon('book')+' 단어 카드로 복습하기</summary><div class="inset"><p>'+ (cardBack?escape(item[3]):hu(item[2]))+'</p>'+button(cardBack?'단어 다시 보기':'뜻 뒤집기','flip')+'</div>'+pager(items,item,'카드')+'</details>';
   }
   if(item && route==='grammar') {
-    const sections=['<h3>핵심 규칙</h3>'+item[3].split(/\n+/).map(text=>row(text.trim())).join(''),'<h3>형태 정리</h3>'+renderForms(item),'<h3>예문</h3>'+(item===governmentNote?'<div style="max-height:60vh;overflow:auto" tabindex="0">'+item[5].split('|').map((s,i)=>row((i+1)+'. '+s)).join('')+'</div>':item[5].split('|').map(row).join(''))];
+    const sections=['<h3>핵심 규칙</h3>'+item[3].split(/\n+/).map(text=>row(text.trim())).join(''),'<h3>형태 정리</h3>'+renderForms(item),'<h3>예문</h3>'+(item===governmentNote||item===vowelRule?'<div style="max-height:60vh;overflow:auto" tabindex="0">'+item[5].split('|').map((s,i)=>row((i+1)+'. '+s)).join('')+'</div>':item[5].split('|').map(row).join(''))];
     inner=tabs(['설명','형태','예문'],s.tab,'grammar-tab')+'<div class="inset"><div class="grammar-panes">'+sections.map((section,i)=>
       '<div data-grammar-pane="'+i+'" '+(s.tab===i?'':'inert aria-hidden="true"')+'>'+section+'</div>').join('')+'</div>'+
       button(progress.grammar[keyFor(item)]?'✓ 저장함':'문법 저장','toggle-save')+'</div>'+pager(items,item,'문법');
@@ -1142,6 +1185,11 @@ root.addEventListener('input',e=>{
 });
 root.addEventListener('change',e=>{
   const t=e.target;
+  if(t.id==='vowel-verb'){
+    vowelIndex=Number(t.value);
+    t.closest('[data-grammar-pane]').innerHTML='<h3>형태 정리</h3>'+vowelForms();
+    root.querySelector('#vowel-verb').focus({preventScroll:true});return;
+  }
   if(t.hasAttribute('data-deck-page')){deck.page=Number(t.value);deck.backs.clear();render();root.querySelector('.deck-bar')?.scrollIntoView({block:'nearest'});return;}
   const filter=t.dataset.filter;
   if(filter) {
