@@ -177,6 +177,7 @@ personForms('모음이 탈락하는 동사',[
  ['javasol · 정','javaslom javaslod javasolja javasoljuk javasoljátok javasolják']
 ],['[1] javaslok / javaslom · végzek · érdeklek','[11] érdeklünk','[3] engem érdekel / őt érdekli','[33] engem érdekelnek / őket érdeklik']);
 function renderForms(item){
+ if(item===governmentNote)return governmentForms();
  const t=item.personTable;
  const rows=arr=>'<div class="columns">'+arr.map(row).join('')+'</div>';
  if(!t)return rows(item[4].split('|'));
@@ -195,6 +196,54 @@ for(const rule of grammar){
 }
 for(const item of writing)for(const i of [4,6])item[i]=personLabel(item[i]);
 for(const item of passages)item[5]=item[5].map(personLabel);
+
+// A2 workbook, exercise 19a. Pattern, question, case, meaning, example and translation.
+const intransitivePatterns=[
+ ['valakinek tetszik valami','Kinek? Mi?','-nak/-nek + 주격','누군가의 마음에 무엇이 들다','Tetszik nekem ez a fotó.','나는 이 사진이 마음에 든다.'],
+ ['valamilyen szakon végez','Milyen szakon?','szak + -on','어떤 전공으로 졸업하다','Német szakon végeztem.','나는 독일어과를 졸업했다.'],
+ ['valamin részt vesz','Min?','-n/-on/-en/-ön','행사 등에 참여하다','Részt veszek ezen a konferencián.','나는 이 학술 대회에 참가한다.'],
+ ['valamivel foglalkozik','Mivel?','-val/-vel','무엇을 다루다, 어떤 일에 종사하다','Technikai újításokkal foglalkozom.','나는 기술 혁신을 다룬다.'],
+ ['valakivel találkozik','Kivel?','-val/-vel','누구와 만나다','Egy barátommal találkozom.','나는 친구 한 명과 만난다.'],
+ ['valakivel valamiről beszél','Kivel? Miről?','-val/-vel + -ról/-ről','누구와 무엇에 관해 이야기하다','A munkájáról beszélek Verával.','나는 베라와 베라의 일에 관해 이야기한다.'],
+ ['valamilyen nyelven beszél','Milyen nyelven?','nyelven 또는 언어명 + -ul/-ül','어떤 언어로 말하다','Magyarul beszélek.','나는 헝가리어로 말한다.'],
+ ['valamiként dolgozik','Miként?','-ként','어떤 직업으로 일하다','Mérnökként dolgozom.','나는 엔지니어로 일한다.'],
+ ['valamilyennek tűnik valaki','Milyennek?','-nak/-nek','누군가가 어떠해 보이다','Szimpatikusnak tűnik ez a fiú.','이 남자아이는 호감이 가는 인상이다.'],
+ ['valakire hasonlít','Kire?','-ra/-re','누구를 닮다','Anyukámra hasonlítok.','나는 엄마를 닮았다.'],
+ ['valahol dolgozik','Hol?','장소 · 회사는 -nál/-nél','어디에서 일하다','Egy cégnél dolgozom.','나는 한 회사에서 일한다.'],
+ ['valahol születik (valamikor)','Hol? Mikor?','장소 + 연도에 -ban/-ben','어디에서 언제 태어나다','Budapesten születtem (1984-ben).','나는 1984년에 부다페스트에서 태어났다.'],
+ ['valahol van','Hol?','위치 · 예문은 -en','어디에 있다','Egy koncerten vagyok.','나는 콘서트에 와 있다.'],
+ ['valahol él','Hol?','위치 · 예문은 -ban','어디에 살다','Dániában élek.','나는 덴마크에 산다.'],
+ ['valahol lakik','Hol?','위치 · 예문은 -ben','어디에 거주하다','Bécsben lakom.','나는 빈에 산다.'],
+ ['valahol ül','Hol?','위치 · 예문은 -en','어디에 앉아 있다','Egy értekezleten ülök.','나는 회의에 참석해 있다.'],
+ ['valahonnan jön','Honnan?','출발점 · 예문은 -ról','어디에서 오다','A piacról jövök.','나는 시장에서 오는 길이다.'],
+ ['valahova költözik','Hova?','목적지 · 예문은 -re','어디로 이사하다','Szegedre költözöm.','나는 세게드로 이사한다.'],
+ ['valahova megy','Hova?','목적지 · 예문은 -ra','어디로 가다','Üzleti útra megyek.','나는 출장을 간다.'],
+ ['valahova jár','Hova?','목적지 · 예문은 -re','어디에 정기적으로 다니다','Egyetemre járok.','나는 대학교에 다닌다.'],
+ ['valahol jár','Hol?','방문한 장소 · 예문은 -ban','어디에 가 본 적이 있다','Még soha nem jártam Dániában.','나는 덴마크에 아직 한 번도 가 본 적이 없다.'],
+ ['valakivel jár','Kivel?','-val/-vel','누구와 사귀다','Amál két hónapja jár a barátjával.','어말은 남자 친구와 사귄 지 두 달 됐다.']
+];
+const governmentNote=grammar.find(r=>r[2]==='동사와 함께 쓰이는 격어미');
+governmentNote[8]=keyFor(governmentNote);
+governmentNote[2]='Vonzatos igék · 자동사의 지배격';
+governmentNote[3]=[
+ 'Fontosabb tárgyatlan (intranzitív) igék a fejezetben',
+ '동사와 의문사를 한 쌍으로 익히세요. 형태 탭에서 22개 구문과 어미를, 예문 탭에서 교재 문장과 해석을 볼 수 있습니다.',
+ 'Hol? 위치 → -ban/-ben, -n/-on/-en/-ön, -nál/-nél',
+ 'Hova? 목적지 → -ba/-be, -ra/-re, -hoz/-hez/-höz',
+ 'Honnan? 출발점 → -ból/-ből, -ról/-ről, -tól/-től',
+ 'jár 비교 · Hova? 다니다 / Hol? 가 본 적이 있다 / Kivel? 사귀다',
+ 'dolgozik 비교 · Miként? 직업 / Hol? 근무 장소',
+ 'beszél 비교 · Kivel? 상대 / Miről? 주제 / Milyen nyelven? 언어',
+ '자음 뒤에서 -val/-vel의 v는 앞 자음과 같아집니다. barátom + val → barátommal, újítások + val → újításokkal'
+].join('\n');
+governmentNote[4]=intransitivePatterns.map(x=>x.slice(0,4).join(' · ')).join('|');
+governmentNote[5]=intransitivePatterns.map(x=>x.slice(4).join(' · ')).join('|')+'|A barátommal találkozom, aztán egy előadáson veszek részt. · 친구를 만난 뒤 강의에 참석한다.|Egy tanfolyamon veszek részt, és új emberekkel találkozom. · 강좌에 참여하며 새로운 사람들을 만난다.|Boldognak tűnik. · 행복해 보인다.|A nővéremre hasonlítok. · 나는 언니를 닮았다.';
+governmentNote[7]='동사와 함께 쓰이는 격어미 intranzív 자동사 지배격 vmivel vkivel vmin vkire';
+grammar.splice(grammar.indexOf(governmentNote)+1,0,Object.assign(['A2',20,'타동사의 지배격 · 목적격 -t','직접목적어에는 -t 계열을 붙입니다. 목적어가 특정되는지에 따라 동사를 활용합니다. 일부 동사는 다른 보어도 함께 취합니다.','lakást keres|egy autót bérel|hallgatja a szimfóniát|bemutatja Annát a barátainak','Lakást keresek, de ezt a lakást már ismerem. · 집을 구하고 있지만 이 집은 이미 알고 있다.'],{source:'shared'}));
+function governmentForms(){
+ return '<div style="max-height:60vh;overflow:auto" tabindex="0">'+intransitivePatterns.map(([pattern,ask,ending,meaning],i)=>
+ '<div class="row" style="display:block"><strong lang="hu">'+(i+1)+'. '+escape(pattern)+'</strong><br>'+escape(meaning)+'<br><b lang="hu">'+escape(ask)+'</b> · '+escape(ending)+'</div>').join('')+'</div>';
+}
 
 const data = {vocab:vocabNotes,grammar,reading:passages,writing};
 const persisted = (()=>{try{return JSON.parse(localStorage.getItem('magyarok-progress-v1')) ?? {};}catch{return {};}})();
@@ -797,7 +846,7 @@ function note(route) {
       '<details class="panel block extra" '+(review?'open':'')+' id="flash"><summary>'+icon('book')+' 단어 카드로 복습하기</summary><div class="inset"><p>'+ (cardBack?escape(item[3]):hu(item[2]))+'</p>'+button(cardBack?'단어 다시 보기':'뜻 뒤집기','flip')+'</div>'+pager(items,item,'카드')+'</details>';
   }
   if(item && route==='grammar') {
-    const sections=['<h3>핵심 규칙</h3>'+item[3].split(/\n+/).map(text=>row(text.trim())).join(''),'<h3>형태 정리</h3>'+renderForms(item),'<h3>예문</h3>'+item[5].split('|').map(row).join('')];
+    const sections=['<h3>핵심 규칙</h3>'+item[3].split(/\n+/).map(text=>row(text.trim())).join(''),'<h3>형태 정리</h3>'+renderForms(item),'<h3>예문</h3>'+(item===governmentNote?'<div style="max-height:60vh;overflow:auto" tabindex="0">'+item[5].split('|').map((s,i)=>row((i+1)+'. '+s)).join('')+'</div>':item[5].split('|').map(row).join(''))];
     inner=tabs(['설명','형태','예문'],s.tab,'grammar-tab')+'<div class="inset"><div class="grammar-panes">'+sections.map((section,i)=>
       '<div data-grammar-pane="'+i+'" '+(s.tab===i?'':'inert aria-hidden="true"')+'>'+section+'</div>').join('')+'</div>'+
       button(progress.grammar[keyFor(item)]?'✓ 저장함':'문법 저장','toggle-save')+'</div>'+pager(items,item,'문법');
